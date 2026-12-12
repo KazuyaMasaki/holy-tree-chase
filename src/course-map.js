@@ -1,5 +1,5 @@
 import { treeLayers } from './christmas-tree.js';
-import { FUNNEL, spiralPositionAtT } from './track.js';
+import { FUNNEL, MARBLE_RADIUS, spiralPositionAtT } from './track.js';
 
 // Printed course view for browsers that cannot create a WebGL context.
 export class CourseMap {
@@ -17,7 +17,16 @@ export class CourseMap {
     this.scale = Math.min(w / 30,h / 39);
     this.cx = w * .5; this.cy = h * .90;
     const ctx = this.backdrop.getContext('2d');
-    ctx.fillStyle = '#1b3d32'; ctx.fillRect(0,0,w,h);
+    const sky = ctx.createLinearGradient(0, 0, 0, h);
+    sky.addColorStop(0, '#061628');
+    sky.addColorStop(.68, '#163860');
+    sky.addColorStop(1, '#081830');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0,0,w,h);
+    ctx.fillStyle = '#fff5c7';
+    for (let i=1; i<=105; i++) {
+      ctx.fillRect((i*.57*w)%w, (i*.137*h)%h, i%3+1, i%3+1);
+    }
     ctx.strokeStyle = '#cdb079'; ctx.lineWidth = 1; ctx.strokeRect(8,8,w-16,h-16);
     this.drawTree(ctx);
     ctx.lineJoin = 'round'; ctx.beginPath();
@@ -29,7 +38,7 @@ export class CourseMap {
     ctx.lineWidth = this.scale * .74; ctx.strokeStyle = '#d2b481'; ctx.stroke();
     const [x,y] = this.project({x:FUNNEL.cx,y:1,z:FUNNEL.cz});
     ctx.beginPath();ctx.ellipse(x,y,this.scale*4.3,this.scale*1.05,0,0,Math.PI*2);
-    ctx.fillStyle='#b5965c'; ctx.fill(); ctx.lineWidth=2;ctx.strokeStyle='#e9ca8f';ctx.stroke();
+    ctx.fillStyle='#b5182e'; ctx.fill(); ctx.lineWidth=2;ctx.strokeStyle='#e9ca8f';ctx.stroke();
     ctx.beginPath();ctx.ellipse(x,y,this.scale*1.1,this.scale*.42,0,0,Math.PI*2);ctx.fillStyle='#573d28';ctx.fill();
   }
 
@@ -78,22 +87,62 @@ export class CourseMap {
 
   project(p) { return [this.cx + (p.x + p.z * .19)*this.scale, this.cy - (p.y - p.z * .12)*this.scale]; }
 
+  drawFinish(ctx, cx, cy, scale) {
+    ctx.fillStyle = '#020e23d9';
+    ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(scale, scale);
+    function disc(x, y, r, color, width) {
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.lineWidth = width;
+      ctx.strokeStyle = '#ffdb82';
+      ctx.stroke();
+    }
+    const bowl = ctx.createRadialGradient(0,0,FUNNEL.holeRadius,0,0,FUNNEL.rimRadius);
+    bowl.addColorStop(0, '#5e0a1c');
+    bowl.addColorStop(.77, '#bd172b');
+    bowl.addColorStop(1, '#6b0719');
+    disc(0, 0, FUNNEL.rimRadius, bowl, .19);
+    disc(0, 0, FUNNEL.rimRadius - .46, 'transparent', .032);
+    disc(0, 0, FUNNEL.holeRadius, '#170a18', .13);
+    for (const peg of FUNNEL.pegs) {
+      disc(Math.cos(peg.angle) * peg.r, Math.sin(peg.angle) * peg.r, peg.radius, '#ab2331', .095);
+    }
+    ctx.restore();
+  }
+
   update(_dt, sim) {
     if (!sim) return;
     const ctx=this.ctx;
     ctx.drawImage(this.backdrop,0,0);
+    const overhead = sim.winner || sim.marbles[sim.leaderId]?.stage === 'funnel';
+    const { width, height } = this.canvas;
+    const scale = Math.min(width, height) / (2 * FUNNEL.rimRadius + 1.5);
+    if (overhead) this.drawFinish(ctx, width/2, height/2, scale);
     for (const marble of [...sim.marbles].sort((a,b)=>b.rank-a.rank)) {
-      const [x,y] = this.project(marble);
-      if (marble.windRemaining > 0 && sim.phase === 'racing') {
+      let [x,y] = this.project(marble);
+      let radius = Math.max(3.7,this.scale*.48);
+      if (overhead) {
+        if (marble.stage !== 'funnel' && marble !== sim.winner) continue;
+        const sink = marble === sim.winner ? Math.min(1, Math.max(0, (sim.finishAge - .4) / .58)) : 0;
+        x = width/2 + (marble.x - FUNNEL.cx) * scale * (1 - sink);
+        y = height/2 + (marble.z - FUNNEL.cz) * scale * (1 - sink);
+        radius = MARBLE_RADIUS * scale * (1 + sink);
+      } else if (marble.windRemaining > 0 && sim.phase === 'racing') {
         ctx.beginPath();
         ctx.arc(x, y, Math.max(6, this.scale * .82), 0, Math.PI * 2);
         ctx.strokeStyle = '#a8f3df';
         ctx.lineWidth = 2;
         ctx.stroke();
       }
-      ctx.beginPath(); ctx.arc(x,y,Math.max(3.7,this.scale*.48),0,Math.PI*2);
+      ctx.beginPath(); ctx.arc(x,y,radius,0,Math.PI*2);
       ctx.fillStyle=marble.color; ctx.strokeStyle='#fcf0c9'; ctx.lineWidth=1.4; ctx.fill(); ctx.stroke();
       if(marble.rank!==1) continue;
+      y = Math.max(30, y - radius);
       ctx.font='bold 14px sans-serif';
       const text=marble.name, tw=Math.min(ctx.measureText(text).width,this.canvas.width*.6);
       const left=Math.max(4,Math.min(this.canvas.width-tw-16,x-tw*.5-6));

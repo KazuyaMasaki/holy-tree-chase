@@ -25,17 +25,83 @@ export function woodLaneTexture() {
   return tex;
 }
 
+// The lathe maps the outer rim to the top of this strip, the goal to the bottom.
+export function enamelBowlTexture() {
+  const c = document.createElement('canvas');
+  c.width = 2048;
+  c.height = 512;
+  const ctx = c.getContext('2d');
+  const lacquer = ctx.createLinearGradient(0, 0, 0, c.height);
+  for (const [stop, tone] of [[0, '#700f1c'], [.2, '#c81931'], [.56, '#a50a23'], [.9, '#7c0c21'], [1, '#320316']]) {
+    lacquer.addColorStop(stop, tone);
+  }
+  ctx.fillStyle = lacquer;
+  ctx.fillRect(0, 0, c.width, c.height);
+  for (let i = 0; i < c.width; i += 64) {
+    ctx.fillStyle = '#ff997720';
+    ctx.fillRect(i, 0, 32, c.height);
+    ctx.fillStyle = '#ffd481';
+    for (const [x, y, width, height] of [[i+32, 55, 11, 24], [i, 55, 4, 7], [i+32, 447, 7, 7]]) {
+      ctx.beginPath();
+      for (let n = 0; n < 8; n++) {
+        const a = n * Math.PI / 4, r = n % 2 ? .28 : 1;
+        ctx.lineTo(x + width * Math.cos(a) * r, y + height * Math.sin(a) * r);
+      }
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+  for (const [y, thickness] of [[19,5],[88,3],[96,1],[415,2],[424,4],[466,9],[483,22]]) {
+    ctx.fillStyle = '#ffcc76';
+    ctx.fillRect(0, y, c.width, thickness);
+  }
+  const texture = new THREE.CanvasTexture(c);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+}
+
 export function toyLandscape(scene) {
   const plinth = new THREE.Group();
   plinth.position.z = 4;
   for (const [top,bottom,height,y,color] of [
     [22.9,22.3,.55,-1.35,'#74452b'], [22.3,22.55,.57,-.85,'#945837'],
     [22.65,22.55,.11,-.55,'#c09751'], [22.85,22.65,.45,-.30,'#71442c'],
-    [22.75,22.85,.12,-.035,'#e3dcc0'],
+    [22.75,22.85,.12,-.035,'#7895bb'],
   ]) {
     const disc = new THREE.Mesh(new THREE.CylinderGeometry(top,bottom,height,88),new THREE.MeshStandardMaterial({color,roughness:.62}));
     disc.position.y = y; disc.receiveShadow = true; plinth.add(disc);
   }
+  // Shallow snowdrifts around the diorama. Fixed colours give the moonlit
+  // edges and the pools of lantern light without adding dynamic lights.
+  const drifts = new THREE.RingGeometry(0, 22.74, 112, 36);
+  drifts.rotateX(-Math.PI / 2);
+  const verts = drifts.attributes.position;
+  const colors = [];
+  const blue = new THREE.Color('#6388b2'), white = new THREE.Color('#cce4ff');
+  const warm = new THREE.Color('#ffd899');
+  const footprints = [[0,0,9,9],[0,16,5,5],[-19,6,4,4],[20,7,4,4],[-12,-12,4,4],[14,-10,4,4]];
+  for (let i = 0; i < verts.count; i++) {
+    const x = verts.getX(i), z = verts.getZ(i);
+    const r = Math.hypot(x, z);
+    const roll = .48 + .22 * Math.cos(x * .72 + z * .23) + .27 * Math.sin(z * .95 - x * .37);
+    const edge = THREE.MathUtils.smoothstep(r, 10, 20);
+    const height = (.018 + roll * (.08 + edge * .44)) * (1 - THREE.MathUtils.smoothstep(r, 21.3, 22.6));
+    verts.setY(i, .02 + height);
+    const color = blue.clone().lerp(white, .2 + .52 * roll);
+    const light = Math.exp(-((Math.abs(x) - 14.3) ** 2 + (z - 9.4) ** 2) / 9);
+    color.lerp(warm, light);
+    for (const [px, pz, w, h] of footprints) {
+      const d = ((x-px)/w)**2 + ((z+plinth.position.z-pz)/h)**2;
+      color.multiplyScalar(1 - .72 * Math.exp(-1.8 * d));
+    }
+    colors.push(color.r, color.g, color.b);
+  }
+  drifts.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  drifts.computeVertexNormals();
+  const terrain = new THREE.Mesh(drifts, new THREE.MeshStandardMaterial({vertexColors:true, roughness:.9}));
+  terrain.receiveShadow = true;
+  plinth.add(terrain);
   scene.add(plinth);
   const backdrop = new THREE.TextureLoader().load(alpineNight);
   backdrop.colorSpace = THREE.SRGBColorSpace;
@@ -49,8 +115,8 @@ export function toyLandscape(scene) {
       side: THREE.BackSide,
       uniforms: {
         panorama: {value:backdrop},
-        sky: {value:new THREE.Color('#103533')},
-        floor: {value:new THREE.Color('#33443b')},
+        sky: {value:new THREE.Color('#041125')},
+        floor: {value:new THREE.Color('#08142c')},
       },
       vertexShader: `varying vec2 vUv; void main() {
         vUv = uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
@@ -68,32 +134,14 @@ export function toyLandscape(scene) {
   alpineRing.position.y = 8;
   scene.add(alpineRing);
 
-  // Soft contact shadows tie the miniatures to the tabletop even in lightweight mode.
-  const shadowCanvas = document.createElement('canvas');
-  shadowCanvas.width = shadowCanvas.height = 128;
-  const ctx = shadowCanvas.getContext('2d');
-  const shade = ctx.createRadialGradient(64,64,0,64,64,63);
-  shade.addColorStop(0,'rgba(34,30,17,.59)');
-  shade.addColorStop(.45,'rgba(40,33,24,.32)');
-  shade.addColorStop(1,'rgba(45,40,30,0)');
-  ctx.fillStyle=shade; ctx.fillRect(0,0,128,128);
-  const shadowMat = new THREE.MeshBasicMaterial({
-    map:new THREE.CanvasTexture(shadowCanvas),transparent:true,depthWrite:false,
-  });
-  for (const [x,z,width,depth] of [[0,0,27,24],[0,16,15,13],[-17,6,9,8],[17,7,9,8],[-16,-14,9,8],[17,-13,9,8]]) {
-    const patch = new THREE.Mesh(new THREE.PlaneGeometry(width,depth),shadowMat);
-    patch.rotation.x = -Math.PI/2;
-    patch.position.set(x,.044,z);
-    scene.add(patch);
-  }
 }
 
 // A gabled chalet made from stained timber, a snow-covered pitched roof, and inset lit panes.
 export function alpineChalets(scene, locations) {
   const group = new THREE.Group();
   const mat = color => new THREE.MeshStandardMaterial({color,roughness:.79});
-  const plaster=mat('#cba371'), oak=mat('#654327'), tile=mat('#a6472d'), snow=mat('#dfd6b9');
-  const gold = new THREE.MeshBasicMaterial({color:'#f8b858'});
+  const plaster=mat('#cba371'), oak=mat('#654327'), tile=mat('#a6472d'), snow=mat('#ebf4ff');
+  const gold = new THREE.MeshBasicMaterial({color:'#ffdf85', toneMapped:false});
   function box(w,h,d,x,y,z,material,tilt=0) {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);
     mesh.position.set(x,y,z); mesh.rotation.z=tilt; group.add(mesh);
@@ -147,14 +195,14 @@ export function alpineChalets(scene, locations) {
 export function miniaturePines(scene) {
   const layout = [
     [-17,11,1.04],[-19,3,.76],[-16,-4,1.26],[-13,-9,.78],[-7,-14,1.10],
-    [4,-16,1.17],[10,-13,.79],[17,-4,.96],[20,2,1.05],[17,12,.68],[-12,16,.64],
+    [-8,19,.64],[9,18,.76],[14,13,.96],[-11,-11,.69],[4,-16,1.17],[10,-13,.79],[17,-4,.96],[20,2,1.05],[17,12,.68],[-12,16,.64],
   ];
   const profile = [[.17,0],[.22,.68],[1.27,.73],[1.39,1.05],[.63,1.7],[1.23,1.50],
     [1.26,1.76],[.53,2.4],[.99,2.22],[.99,2.43],[.37,3.09],[.71,2.96],[.68,3.19],[.025,4.35]];
   const geometry = new THREE.LatheGeometry(profile.map(([r,y]) => new THREE.Vector2(r,y)),32);
   const pos = geometry.attributes.position;
   const colors = [];
-  const pine = new THREE.Color('#355342'), snow = new THREE.Color('#c9ceb9'), bark = new THREE.Color('#74563c');
+  const pine = new THREE.Color('#0d3937'), snow = new THREE.Color('#bdd7f4'), bark = new THREE.Color('#74563c');
   for (let i=0; i<pos.count; i++) {
     const row=i%profile.length;
     const angle=Math.atan2(pos.getZ(i),pos.getX(i));

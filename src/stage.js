@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { buildChristmasTree } from './christmas-tree.js';
-import { alpineChalets, miniaturePines, toyLandscape, woodLaneTexture } from './toy-model.js';
+import { alpineChalets, enamelBowlTexture, miniaturePines, toyLandscape, woodLaneTexture } from './toy-model.js';
 import {
   FUNNEL,
   MARBLE_RADIUS,
@@ -290,7 +290,7 @@ export class ChristmasStage {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.FogExp2('#52695e', 0.0065);
+    this.scene.fog = new THREE.FogExp2('#173860', 0.006);
 
     this.camera = new THREE.PerspectiveCamera(46, 16 / 9, 0.25, 280);
     this.camPos = new THREE.Vector3(-4.5, 18.8, 52.0);
@@ -375,7 +375,7 @@ export class ChristmasStage {
   }
 
   _buildLighting() {
-    const hemi = new THREE.HemisphereLight('#c2d7d6', '#72604c', .76);
+    const hemi = new THREE.HemisphereLight('#d3e8ff', '#905a49', .93);
     this.scene.add(hemi);
 
     // Warm golden moonlight / key light casting soft shadows
@@ -394,7 +394,7 @@ export class ChristmasStage {
     this.scene.add(this.keyLight);
 
     // Cool aurora rim light from behind-left to carve silhouettes crisply
-    const rimLight = new THREE.DirectionalLight('#c1dbd9', .95);
+    const rimLight = new THREE.DirectionalLight('#91c8ff', 1.5);
     rimLight.position.set(-24, 24, -22);
     this.scene.add(rimLight);
 
@@ -420,7 +420,7 @@ export class ChristmasStage {
       vertexShader: `varying vec3 direction; void main(){direction=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
       fragmentShader: `varying vec3 direction; void main(){
         float h=smoothstep(-.17,.55,normalize(direction).y);
-        gl_FragColor=vec4(mix(vec3(.27,.36,.32),vec3(.038,.115,.108),h),1.);
+        gl_FragColor=vec4(mix(vec3(.05,.14,.25),vec3(.008,.04,.09),h),1.);
       }`,
     }));
     this.scene.add(sky);
@@ -465,7 +465,7 @@ export class ChristmasStage {
 
     // Warm Victorian Christmas lampposts ringing the snowy clearing!
     const postMat = new THREE.MeshStandardMaterial({ color: '#1f2937', metalness: 0.7, roughness: 0.35 });
-    const lanternMat = new THREE.MeshBasicMaterial({ color: '#ffe599' });
+    const lanternMat = new THREE.MeshBasicMaterial({ color: '#fff4c5', toneMapped: false });
     const lampAngles = [-1.03, .97, 2.35, -2.35];
     for (const a of lampAngles) {
       const lr = 16.8;
@@ -487,7 +487,6 @@ export class ChristmasStage {
       halo.scale.set(4.2, 4.2, 1);
       const shade = new THREE.Mesh(new THREE.ConeGeometry(.49,.37,4),postMat);
       shade.position.set(lx,4.94,lz);
-      halo.scale.set(1.9,1.9,1); halo.material.opacity = .35;
       this.scene.add(post,lantern,shade,halo);
     }
 
@@ -499,6 +498,14 @@ export class ChristmasStage {
       { x: 14, z: -10, ry: -0.42, s: 1.2 },
     ];
     alpineChalets(this.scene, chaletCoords);
+    const panes = chaletCoords.flatMap(({x,z,s,ry}) => [-1.08, 1.08].map(dx =>
+      new THREE.Vector3(dx, 1.65, 1.8).multiplyScalar(s)
+        .applyAxisAngle(new THREE.Vector3(0,1,0), ry).add(new THREE.Vector3(x,0,z))));
+    this.scene.add(new THREE.Points(new THREE.BufferGeometry().setFromPoints(panes),
+      new THREE.PointsMaterial({
+        map: this.glowTex, size: 4.8, color: '#ffad39', opacity: .72, toneMapped: false,
+        transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+      })));
 
     // Festive decorative giant gift boxes nestled under the tree base
     const giftColors = ['#d92638', '#1d8a68', '#b99c67', '#ae5a32', '#723c32'];
@@ -616,7 +623,7 @@ export class ChristmasStage {
 
     // Ornate brushed-gold guard rails along both sides of the spiral!
     const goldRailMat = new THREE.MeshStandardMaterial({
-      color: '#c59a55',
+      color: '#e8ad54',
       metalness: 0.85,
       roughness: 0.22,
       emissive: '#593b08',
@@ -677,7 +684,7 @@ export class ChristmasStage {
 
     // Glowing fairy-light string dotted along the outer golden rail!
     const rlGeo = new THREE.SphereGeometry(0.11, 7, 7);
-    const rlMat = new THREE.MeshBasicMaterial({ color: '#fff3c4' });
+    const rlMat = new THREE.MeshBasicMaterial({ color: '#fff6dd', toneMapped:false });
     this.railLights = new THREE.InstancedMesh(rlGeo, rlMat, railLightPositions.length);
     const dummy = new THREE.Object3D();
     const c1 = new THREE.Color('#ffe89e');
@@ -692,6 +699,12 @@ export class ChristmasStage {
     });
     this.railLights.instanceColor.needsUpdate = true;
     this.scene.add(this.railLights);
+    const glints = new THREE.Points(new THREE.BufferGeometry().setFromPoints(railLightPositions),
+      new THREE.PointsMaterial({
+        map: this.glowTex, color: '#ffbf55', size: 1.9, opacity: .67,
+        transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
+      }));
+    this.scene.add(glints);
   }
 
   _buildCourseObstacles() {
@@ -889,7 +902,7 @@ export class ChristmasStage {
     const glassMat = new THREE.MeshPhysicalMaterial({
       color: '#dff4ff',
       transparent: true,
-      opacity: 0.32,
+      opacity: 0.19,
       roughness: 0.08,
       metalness: 0.05,
       side: THREE.DoubleSide,
@@ -957,17 +970,14 @@ export class ChristmasStage {
       const y = funnelHeightAtRadius(r);
       lathePts.push(new THREE.Vector2(r, y));
     }
-    // Add short vertical crystal outer wall
-    lathePts.push(new THREE.Vector2(FUNNEL.rimRadius, FUNNEL.rimY + FUNNEL.wallHeight));
 
-    const funnelGeo = new THREE.LatheGeometry(lathePts, 52);
+    const funnelGeo = new THREE.LatheGeometry(lathePts, 96);
     const funnelMat = new THREE.MeshPhysicalMaterial({
-      color: '#b18757',
-      emissive: '#765430',
-      emissiveIntensity: .03,
-      roughness: .56,
-      metalness: .24,
-      clearcoat: 1.0,
+      map: enamelBowlTexture(),
+      roughness: .34,
+      metalness: .21,
+      clearcoat: .65,
+      clearcoatRoughness: .25,
       side: THREE.DoubleSide,
     });
     const funnelMesh = new THREE.Mesh(funnelGeo, funnelMat);
@@ -980,7 +990,7 @@ export class ChristmasStage {
     ];
     const shell = new THREE.Mesh(
       new THREE.LatheGeometry(profile.map(([r,y]) => new THREE.Vector2(r,y)),64),
-      new THREE.MeshStandardMaterial({color:'#955734',roughness:.57,metalness:.09,side:THREE.DoubleSide})
+      new THREE.MeshStandardMaterial({color:'#9f142d',roughness:.28,metalness:.32,side:THREE.DoubleSide})
     );
     group.add(shell);
 
@@ -992,43 +1002,31 @@ export class ChristmasStage {
       metalness: 0.88,
       roughness: 0.18,
     });
-    const topRim = new THREE.Mesh(new THREE.TorusGeometry(FUNNEL.rimRadius, 0.16, 12, 56), goldMat);
-    topRim.rotation.x = Math.PI / 2;
-    topRim.position.y = FUNNEL.rimY + FUNNEL.wallHeight;
-    group.add(topRim);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(FUNNEL.rimRadius, .15, 12, 96), goldMat);
+    rim.rotation.x = Math.PI / 2;
+    rim.position.y = FUNNEL.rimY;
+    group.add(rim);
 
-    const midRim = new THREE.Mesh(new THREE.TorusGeometry(FUNNEL.rimRadius, 0.11, 10, 56), goldMat);
-    midRim.rotation.x = Math.PI / 2;
-    midRim.position.y = FUNNEL.rimY;
-    group.add(midRim);
-
-    // Decorative glowing golden chimney collar around the center goal hole!
-    const chimneyMat = new THREE.MeshStandardMaterial({
-      color: '#b82534',
-      roughness: 0.45,
-      metalness: 0.15,
-    });
-    const chimneyBody = new THREE.Mesh(
-      new THREE.CylinderGeometry(FUNNEL.holeRadius + 0.15, FUNNEL.holeRadius + 0.45, FUNNEL.holeY + 0.35, 24),
-      chimneyMat
+    // Keep the opening unobstructed. The centreline of the inlay is the
+    // exact circle used by the swept collision test in the simulation.
+    const lip = new THREE.Mesh(
+      new THREE.TorusGeometry(FUNNEL.holeRadius, .06, 12, 72),
+      new THREE.MeshBasicMaterial({ color: '#ffea95', toneMapped: false })
     );
-    chimneyBody.position.y = (FUNNEL.holeY + 0.35) * 0.5;
-    group.add(chimneyBody);
-
-    const chimneyRing = new THREE.Mesh(new THREE.TorusGeometry(FUNNEL.holeRadius + 0.08, 0.14, 12, 32), goldMat);
-    chimneyRing.rotation.x = Math.PI / 2;
-    chimneyRing.position.y = FUNNEL.holeY + 0.04;
-    group.add(chimneyRing);
-
-    // Warm glowing vortex disc inside the Golden Chimney
-    const vortexGeo = new THREE.CircleGeometry(FUNNEL.holeRadius + 0.02, 32);
-    vortexGeo.rotateX(-Math.PI / 2);
-    this.vortexMat = new THREE.MeshBasicMaterial({
-      color: '#38281b',
-    });
-    this.vortexDisc = new THREE.Mesh(vortexGeo, this.vortexMat);
-    this.vortexDisc.position.y = FUNNEL.holeY + 0.06;
-    group.add(this.vortexDisc);
+    lip.rotation.x = Math.PI / 2;
+    lip.position.y = FUNNEL.holeY + .05;
+    const well = new THREE.Mesh(
+      new THREE.CylinderGeometry(FUNNEL.holeRadius, FUNNEL.holeRadius, FUNNEL.holeY, 72, 1, true),
+      new THREE.MeshBasicMaterial({color: '#4b1621', side: THREE.BackSide})
+    );
+    well.position.y = FUNNEL.holeY / 2;
+    const depth = new THREE.Mesh(
+      new THREE.CircleGeometry(FUNNEL.holeRadius, 72),
+      new THREE.MeshBasicMaterial({ color: '#170a18' })
+    );
+    depth.rotation.x = -Math.PI / 2;
+    depth.position.y = .36;
+    group.add(lip, well, depth);
 
     // 3 miniature golden bell pegs inside the funnel for thrilling last-second deflections!
     for (const peg of FUNNEL.pegs) {
@@ -1052,19 +1050,25 @@ export class ChristmasStage {
       this.bellAnim.set(peg.id, { group: pegGroup, pulse: 0, baseScale: 1 });
     }
 
-    // Victory Golden Spotlight Pillar (soft celestial cone, hidden until victory!)
-    const beamGeo = new THREE.CylinderGeometry(3.2, 1.05, 24, 24, 1, true);
-    this.victoryBeamMat = new THREE.MeshBasicMaterial({
-      color: '#ffe484',
-      transparent: true,
-      opacity: 0,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-      depthWrite: false,
+    // A soft backlight and small gold sparks frame the crowned ornament.
+    this.victoryGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: this.starFlareTex, color: '#ffe39a', transparent: true, opacity: 0,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    }));
+    this.victoryGlow.position.set(0, 7, -.7);
+    this.victoryGlow.scale.set(7, 7, 1);
+    const wreath = Array.from({length: 34}, (_, i) => {
+      const a = i * 2.4, r = 1.8 + (i % 11) * .14;
+      return new THREE.Vector3(r * Math.cos(a), r * Math.sin(a), (i % 7) * .2 - .6);
     });
-    this.victoryBeam = new THREE.Mesh(beamGeo, this.victoryBeamMat);
-    this.victoryBeam.position.set(0, 12.6, 0);
-    group.add(this.victoryBeam);
+    this.victoryStars = new THREE.Points(new THREE.BufferGeometry().setFromPoints(wreath),
+      new THREE.PointsMaterial({
+        map: this.starFlareTex, size: 1.35, color: '#ffe299', toneMapped: false,
+        transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+      }));
+    this.victoryStars.visible = false;
+    this.victoryStars.position.set(0, 7, 0);
+    group.add(this.victoryGlow, this.victoryStars);
 
     // Support plinth under the snowglobe funnel
     const basePlinth = new THREE.Mesh(
@@ -1094,7 +1098,7 @@ export class ChristmasStage {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     const mat = new THREE.PointsMaterial({
-      size: 0.17,
+      size: 0.29,
       map: this.glowTex,
       color: '#eef6ff',
       transparent: true,
@@ -1112,6 +1116,7 @@ export class ChristmasStage {
     const geo = new THREE.PlaneGeometry(.17,.09);
     const mat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
     this.confetti = new THREE.InstancedMesh(geo, mat, count);
+    this.confetti.frustumCulled = false;
     this.confetti.visible = false;
     this.confettiData = [];
     const colors = [
@@ -1141,13 +1146,28 @@ export class ChristmasStage {
       metalness: 0.9,
       roughness: 0.14,
     });
-    const crownBase = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.34, 0.28, 12, 1, true), crownGold);
-    this.winnerCrown.add(crownBase);
+    const crownBand = new THREE.CylinderGeometry(.64, .49, .44, 24, 1, true);
+    const band = crownBand.attributes.position;
+    for (let i = 0; i <= 24; i++) {
+      const peak = i % 4 === 0 ? 1 : i % 2 === 0 ? 0 : .26;
+      band.setY(i, .07 + peak * .45);
+    }
+    crownBand.computeVertexNormals();
+    crownGold.side = THREE.DoubleSide;
+    const base = new THREE.Mesh(new THREE.TorusGeometry(.50, .047, 8, 32), crownGold);
+    base.rotation.x = Math.PI / 2;
+    base.position.y = -.18;
+    const ruby = new THREE.MeshPhysicalMaterial({ color: '#cd0629', metalness: .23, roughness: .15, clearcoat: 1 });
+    const bead = new THREE.SphereGeometry(.073, 10, 8);
+    this.winnerCrown.add(base, new THREE.Mesh(crownBand, crownGold));
     for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.28, 6), crownGold);
-      spike.position.set(Math.cos(a) * 0.37, 0.24, Math.sin(a) * 0.37);
-      this.winnerCrown.add(spike);
+      const a = i * Math.PI / 3;
+      const tip = new THREE.Mesh(bead, crownGold);
+      tip.position.set(Math.sin(a) * .64, .52, Math.cos(a) * .64);
+      const jewel = new THREE.Mesh(bead, ruby);
+      jewel.position.set(Math.sin(a) * .55, .02, Math.cos(a) * .55);
+      jewel.scale.y = 1.45;
+      this.winnerCrown.add(tip, jewel);
     }
     this.winnerCrown.visible = false;
     this.scene.add(this.winnerCrown);
@@ -1191,7 +1211,8 @@ export class ChristmasStage {
     this.victoryCelebration = 0;
     this.confetti.visible = false;
     this.winnerCrown.visible = false;
-    this.victoryBeamMat.opacity = 0;
+    this.victoryGlow.material.opacity = 0;
+    this.victoryStars.visible = false;
 
     if (!marbles.length) return;
     const sphereGeo = new THREE.SphereGeometry(MARBLE_RADIUS, 24, 18);
@@ -1295,8 +1316,7 @@ export class ChristmasStage {
       this._spawnSparks(ev.x, ev.y, ev.z, '#ffffff', 5);
     } else if (ev.type === 'winner') {
       this.winnerId = ev.marbleId;
-      this.victoryCelebration = 0.01;
-      this._triggerVictoryBurst();
+      this._spawnShockwave(FUNNEL.cx, FUNNEL.holeY + .09, FUNNEL.cz, '#fff1a9');
     }
   }
 
@@ -1361,13 +1381,9 @@ export class ChristmasStage {
       c.vz = Math.sin(a) * (2.5 + Math.random() * 5.5);
     }
 
-    // Spawn 5 radiant 3D firework bursts in the sky behind & around the tree
     const bursts = [
-      { x: -10, y: 24, z: -2, color: '#ffd166' },
-      { x: 11, y: 26, z: 0, color: '#ff5c8a' },
-      { x: 0, y: 31, z: -4, color: '#e6bc72' },
-      { x: -7, y: 18, z: 12, color: '#8eae86' },
-      { x: 8, y: 19, z: 13, color: '#ffe599' },
+      { x: FUNNEL.cx - 2.6, y: 7.4, z: FUNNEL.cz - 1.2, color: '#ffd166' },
+      { x: FUNNEL.cx + 2.6, y: 7.4, z: FUNNEL.cz - 1.2, color: '#ffce93' },
     ];
     for (const b of bursts) {
       this._spawnSparks(b.x, b.y, b.z, b.color, 20);
@@ -1407,7 +1423,7 @@ export class ChristmasStage {
 
     // 1. Animate Top Star, Boost Pads, and Tree Fairy Lights
     this.tree.star.rotation.y = Math.atan2(this.camera.position.x, this.camera.position.z) + .15 * Math.sin(this.clockTime * .5);
-    const starPulse = 5.1 + Math.sin(this.clockTime * 2.2) * .3;
+    const starPulse = 7.5 + Math.sin(this.clockTime * 2.2) * .3;
     this.tree.halo.scale.set(starPulse, starPulse, 1);
 
     for (const mat of this.boostMaterials) {
@@ -1415,10 +1431,17 @@ export class ChristmasStage {
     }
 
     // Tree fairy-light holiday wave (accelerates into dazzling celebration on victory!)
+    if (sim?.phase === 'finished' && sim.finishAge >= 1 && !this.victoryCelebration) {
+      this.victoryCelebration = .01;
+      this._triggerVictoryBurst();
+    }
     if (this.victoryCelebration > 0) {
       this.victoryCelebration = Math.min(1, this.victoryCelebration + dt * 0.9);
 
-      this.victoryBeamMat.opacity = Math.min(.024,this.victoryCelebration*.024) * (0.85 + 0.15 * Math.sin(this.clockTime * 5));
+      this.victoryGlow.material.opacity = this.victoryCelebration * (.72 + .1 * Math.sin(this.clockTime * 3));
+      this.victoryStars.visible = true;
+      this.victoryStars.material.opacity = this.victoryCelebration;
+      this.victoryStars.rotation.z = this.clockTime * .16;
     }
 
     const tmpCol = new THREE.Color();
@@ -1436,9 +1459,7 @@ export class ChristmasStage {
     }
     this.tree.bulbs.instanceColor.needsUpdate = true;
 
-    // Vortex & hearth glow pulse
-    this.vortexDisc.rotation.y = this.clockTime * 1.8;
-    this.chimneyLight.intensity = 10 + Math.sin(this.clockTime * 3.2) * 1.5 + celebration * 5;
+    this.chimneyLight.intensity = 2.1 + Math.sin(this.clockTime * 3.2) * .4 + celebration * 5;
 
     // 2. Animate Start Bowl Iris Trapdoor & Wreath Gates
     const gateOpen = sim ? sim.gateOpenProgress : 0;
@@ -1479,24 +1500,32 @@ export class ChristmasStage {
         if (!entry) continue;
 
         if (m.id === this.winnerId && sim.phase === 'finished') {
-          // Winner rises triumphantly ABOVE the snowglobe rim with golden crown!
-          const liftY = FUNNEL.rimY + FUNNEL.wallHeight + 1.45 + Math.sin(this.clockTime * 3.1) * 0.24;
-          entry.group.position.set(FUNNEL.cx, liftY, FUNNEL.cz);
-          entry.ball.rotation.y += dt * 1.4;
-          entry.group.scale.setScalar(1.75);
-          entry.halo.material.opacity = 0.85;
-          entry.halo.scale.set(4.0, 4.0, 1);
-
-          this.winnerCrown.visible = true;
-          this.winnerCrown.position.set(FUNNEL.cx, liftY + MARBLE_RADIUS * 1.75 + 0.34, FUNNEL.cz);
-          this.winnerCrown.rotation.y = this.clockTime * 1.8;
+          // Hold the photo finish, drop the winning marble into the opening, then lift it.
+          const sink = THREE.MathUtils.smoothstep(sim.finishAge, .4, .98);
+          const lift = THREE.MathUtils.smoothstep(sim.finishAge, 1, 1.85);
+          const liftY = FUNNEL.rimY + FUNNEL.wallHeight + 1.45 + Math.sin(this.clockTime * 3.1) * .19;
+          const { lerp } = THREE.MathUtils;
+          entry.group.position.set(
+            lerp(m.x, FUNNEL.cx, sink),
+            lerp(m.y - .55 * sink, liftY, lift),
+            lerp(m.z, FUNNEL.cz, sink)
+          );
+          entry.ball.rotation.y += dt * lift;
+          entry.group.scale.setScalar(1 + lift * 1.1);
+          entry.trailLine.material.opacity = 0;
+          entry.halo.material.opacity = .48 - .27 * lift;
+          entry.halo.scale.set(2.8, 2.8, 1);
+          entry.capGroup.visible = lift < .7;
+          this.winnerCrown.visible = lift >= .7;
+          this.winnerCrown.position.set(FUNNEL.cx, entry.group.position.y + 1.03, FUNNEL.cz);
+          this.winnerCrown.rotation.y = this.clockTime * .87;
         } else {
           entry.group.position.set(m.x, m.y, m.z);
           entry.ball.quaternion.set(m.qx, m.qy, m.qz, m.qw);
           entry.group.scale.setScalar(1.0);
 
           const wind = m.windRemaining > 0 && sim.phase === 'racing';
-          const isBoosted = m.boostTimer > 0 || wind;
+          const isBoosted = (m.boostTimer > 0 || wind) && sim.phase === 'racing';
           entry.halo.material.opacity = isBoosted ? 0.85 : m.rank === 1 && sim.phase === 'racing' ? 0.42 : 0;
 
           // Update stardust comet trail when boosting or leading in Zone 3/4
@@ -1624,18 +1653,24 @@ export class ChristmasStage {
     } else if (sim.phase === 'countdown') {
       // Dramatic close-up on the crystalline Star-Gate & Top Star!
       const a = Math.sin(this.clockTime * 0.65) * 0.32;
-      desiredPos.set(Math.sin(a) * 10.5, 31.6, START_BOWL.cz + Math.cos(a) * 10.5);
-      desiredTarget.set(START_BOWL.cx, START_BOWL.cy + 0.1, START_BOWL.cz);
+      desiredPos.set(Math.sin(a) * 11.4, 32.1, START_BOWL.cz + Math.cos(a) * 11.4);
+      desiredTarget.set(START_BOWL.cx, START_BOWL.cy + .98, START_BOWL.cz);
       lerpRate = 4.5;
+    } else if ((sim.phase === 'finished' && sim.finishAge < 1) ||
+               (sim.phase === 'racing' && sim.slowMoActive)) {
+      // Even in overview mode the first crossing has to be readable.
+      desiredPos.set(FUNNEL.cx, 11.5, FUNNEL.cz + 1.4);
+      desiredTarget.set(FUNNEL.cx, FUNNEL.holeY, FUNNEL.cz);
+      lerpRate = 6;
     } else if (sim.phase === 'finished') {
       // Celebratory hero orbit framing the levitating crowned ornament ABOVE the rim + Giant Tree!
-      const a = Math.sin(this.clockTime * 0.45) * 0.55;
+      const a = Math.sin(this.clockTime * 0.4) * 0.36;
       desiredPos.set(
-        FUNNEL.cx + Math.sin(a) * 10.2,
+        FUNNEL.cx + Math.sin(a) * 8.8,
         FUNNEL.rimY + FUNNEL.wallHeight + 2.6,
-        FUNNEL.cz + Math.cos(a) * 10.2
+        FUNNEL.cz + Math.cos(a) * 8.8
       );
-      desiredTarget.set(FUNNEL.cx, FUNNEL.rimY + FUNNEL.wallHeight + 0.9, FUNNEL.cz);
+      desiredTarget.set(FUNNEL.cx, FUNNEL.rimY + FUNNEL.wallHeight + 1.65, FUNNEL.cz);
       lerpRate = 3.4;
     } else if (this.cameraMode === 'overview') {
       // Grand wide shot showing the ENTIRE Christmas Tree from Top Star down to Snowglobe Funnel
@@ -1651,20 +1686,9 @@ export class ChristmasStage {
       if (!leader) return;
 
       if (leader.stage === 'funnel') {
-        // Dramatic overhead-front snowglobe finale camera; zooms tighter on photo-finish slow-mo!
-        const zoom = sim.slowMoActive ? 0.68 : 1.0;
-        const sway = Math.sin(this.clockTime * 0.5) * 1.4;
-        desiredPos.set(
-          FUNNEL.cx + sway,
-          FUNNEL.rimY + 7.2 * zoom,
-          FUNNEL.cz + 11.2 * zoom
-        );
-        desiredTarget.set(
-          FUNNEL.cx * 0.65 + leader.x * 0.35,
-          FUNNEL.holeY + 1.4,
-          FUNNEL.cz * 0.65 + leader.z * 0.35
-        );
-        lerpRate = sim.slowMoActive ? 5.0 : 3.6;
+        desiredPos.set(FUNNEL.cx, 17.6, FUNNEL.cz + 4.4);
+        desiredTarget.set(FUNNEL.cx, 2.7, FUNNEL.cz);
+        lerpRate = 5;
       } else {
         // Blend 75% leader + 25% runner-up so close battles stay framed cleanly!
         const focusS = Math.min(TRACK_LENGTH, leader.s * 0.78 + runnerUp.s * 0.22);
@@ -1701,13 +1725,14 @@ export class ChristmasStage {
 
     const w = this.canvas.clientWidth;
     const h = this.canvas.clientHeight;
-    const labelLimit = this.cameraMode === 'overview' || w < 480 ? 2 : 4;
+    const labelLimit = sim.slowMoActive ? 1 : (this.cameraMode === 'overview' || w < 480 ? 2 : 4);
     const visible = [];
 
     for (const m of sim.marbles) {
       const el = this.labelEls.get(m.id);
       if (!el) continue;
 
+      el.classList.toggle('is-leader', m.rank === 1);
       if (sim.phase === 'countdown' || (sim.phase === 'finished' && m.id !== this.winnerId) || m.rank > labelLimit && m.id !== this.winnerId) {
         el.style.opacity = '0';
         continue;
@@ -1715,14 +1740,14 @@ export class ChristmasStage {
 
       const entry = this.marbleMeshes.get(m.id);
       const pos = entry ? entry.group.position : m;
-      const yOffset = m.id === this.winnerId && sim.phase === 'finished' ? 1.55 : 0.92;
-
+      const overhead = m.stage === 'funnel' || (m.stage === 'finished' && sim.finishAge < 1.4);
+      const yOffset = overhead ? 0 : m.stage === 'finished' ? 1.84 : .92;
       this._proj.set(pos.x, pos.y + yOffset, pos.z);
       this._proj.project(this.camera);
 
       const inFront = this._proj.z >= -1 && this._proj.z <= 1;
       const sx = (this._proj.x * 0.5 + 0.5) * w;
-      const sy = (-this._proj.y * 0.5 + 0.5) * h;
+      const sy = (-this._proj.y * 0.5 + 0.5) * h - (overhead ? (h * .065 + 7) : 0);
       const onScreen = inFront && sx > 10 && sx < w - 10 && sy > 23 && sy < h - 4;
 
       if (!onScreen) {
@@ -1750,7 +1775,6 @@ export class ChristmasStage {
         continue;
       }
       placed.push({sx, sy:py, half});
-      item.el.classList.toggle('is-leader', item.isLeader);
       item.el.classList.toggle('is-boosted', item.m.boostTimer > 0);
       item.el.style.opacity = String(item.opacity);
       item.el.style.zIndex = String(item.isLeader ? 30 : Math.max(1, 25 - item.m.rank));

@@ -47,6 +47,11 @@ test('races with 2, 8, and 20 participants always finish within target duration 
       const sim = runRace(names, 1000 + count * 31 + trial * 17);
       assert.equal(sim.phase, 'finished', `count=${count} trial=${trial} did not finish`);
       assert.ok(sim.winner, 'winner should be set');
+      assert.equal(sim.getRankedMarbles()[0], sim.winner);
+      assert.equal(sim.leaderId, sim.winner.id);
+      assert.equal(sim.marbles.filter(m => m.finishTime !== null).length, 1);
+      const radius = Math.hypot(sim.winner.x - FUNNEL.cx, sim.winner.z - FUNNEL.cz);
+      assert(Math.abs(radius - FUNNEL.holeRadius) < 1e-9);
       assert.ok(
         sim.realElapsed >= 14 && sim.realElapsed <= 40,
         `count=${count} trial=${trial} duration=${sim.realElapsed.toFixed(2)}s out of target bounds`
@@ -130,5 +135,60 @@ test('a close photo finish announces the first crossing once in either array ord
     sim.step(1/60);
     assert.equal(sim.winner.id, first);
     assert.deepEqual(sim.drainEvents().filter(e => e.type === 'winner').map(e => e.marbleId), [first]);
+  }
+});
+
+test('a collision into the chimney wins before the next step can move the marble out', () => {
+  const sim = new MarbleSimulation(['First', 'Next', 'Pusher'], {seed: 17});
+  sim.phase = 'racing';
+  for (const [i, m] of sim.marbles.entries()) {
+    m.stage = 'funnel';
+    m.x = FUNNEL.cx + [1.121, -1.125, 1.977][i];
+    m.z = FUNNEL.cz;
+    m.vx = [3, .8, 3][i];
+    m.vz = 0;
+  }
+  sim.step(1/60);
+  assert.equal(sim.winner.name, 'First');
+  assert.equal(sim.leaderId, sim.winner.id);
+  assert.equal(sim.getRankedMarbles()[0], sim.winner);
+  const positions = sim.marbles.map(m => [m.x, m.z]);
+  assert(Math.abs(sim.winner.x - FUNNEL.cx - FUNNEL.holeRadius) < 1e-9);
+  for (let i = 0; i < 120; i++) sim.step(1/60);
+  assert.deepEqual(sim.marbles.map(m => [m.x, m.z]), positions);
+  assert.deepEqual(sim.drainEvents().filter(e => e.type === 'winner').map(e => e.marbleName), ['First']);
+});
+
+test('a glancing path counts at first contact even when both ends are outside', () => {
+  const sim = new MarbleSimulation(['Glancing', 'Straight'], {seed: 13});
+  sim.phase = 'racing';
+  const [glancing, straight] = sim.marbles;
+  // Cross a short chord near the rim before the second marble gets halfway.
+  const x = FUNNEL.cx + Math.sqrt(FUNNEL.holeRadius ** 2 - .01 ** 2);
+  Object.assign(glancing, {stage:'funnel', fromX:x, x, fromZ:FUNNEL.cz - .02, z:FUNNEL.cz + .02});
+  Object.assign(straight, {
+    stage:'funnel', fromX:FUNNEL.cx - FUNNEL.holeRadius - .01, x:FUNNEL.cx - FUNNEL.holeRadius + .01,
+    fromZ:FUNNEL.cz, z:FUNNEL.cz,
+  });
+  assert(sim._checkChimney());
+  assert.equal(sim.winner, glancing);
+  assert(Math.abs(glancing.z - (FUNNEL.cz - .01)) < 1e-9);
+  assert(straight.x < FUNNEL.cx - FUNNEL.holeRadius);
+});
+
+test('exactly simultaneous crossings use the shuffled starting slots', () => {
+  for (const seed of [13, 17, 21, 44]) {
+    const sim = new MarbleSimulation(['A', 'B'], {seed});
+    sim.phase = 'racing';
+    for (const [i, marble] of sim.marbles.entries()) {
+      const side = i ? 1 : -1;
+      Object.assign(marble, {
+        stage: 'funnel', x: FUNNEL.cx + side * (FUNNEL.holeRadius + .001), z: FUNNEL.cz,
+        vx: -side * 4, vz: 0,
+      });
+    }
+    sim.step(1/60);
+    assert.equal(sim.winner.slot, 0);
+    assert.equal(sim.getRankedMarbles()[0], sim.winner);
   }
 });

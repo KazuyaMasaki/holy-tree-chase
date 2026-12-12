@@ -15,6 +15,21 @@ import { ORNAMENT_PALETTE } from './roster.js';
 // Measured along the rail, matching the live progress used for ranking.
 const TAILWIND_MARKS = [0.47, 0.78];
 
+// Fraction of a straight movement at which the marble's centre first reaches
+// the gold ring. Tangential speed matters when two marbles arrive together.
+function chimneyCrossing(x, z, endX, endZ) {
+  const dx = endX - x, dz = endZ - z;
+  const rx = x - FUNNEL.cx, rz = z - FUNNEL.cz;
+  const outside = rx * rx + rz * rz - FUNNEL.holeRadius ** 2;
+  if (outside <= 0) return 0;
+  const inward = -(rx * dx + rz * dz);
+  if (inward <= 0) return Infinity;
+  const discriminant = inward * inward - (dx * dx + dz * dz) * outside;
+  if (discriminant < 0) return Infinity;
+  const t = outside / (inward + Math.sqrt(discriminant));
+  return t <= 1 ? t : Infinity;
+}
+
 // Seedable PRNG (Mulberry32) so tests can be reproducible while live games use crypto/Math.random
 export function createRng(seed) {
   let a = (seed >>> 0) || 0x9e3779b9;
@@ -52,6 +67,7 @@ export class MarbleSimulation {
     this.gateOpenProgress = 0; // 0 = closed bowl, 1 = wide open
 
     this.winner = null;
+    this.finishAge = 0;
     this.leaderId = null;
     this.leadChanges = 0;
     this.lastLeaderCalloutAt = -10;
@@ -191,16 +207,7 @@ export class MarbleSimulation {
       return;
     }
 
-    if (this.phase === 'finished') {
-      // Keep animating winning marble settling gently in the Golden Chimney pedestal
-      this.realElapsed += dt;
-      for (const m of this.marbles) {
-        if (m.stage === 'funnel') {
-          this._stepFunnelMarble(m, dt * 0.35, true);
-        }
-      }
-      return;
-    }
+    if (this.phase === 'finished') return;
 
     // Racing phase
     this.realElapsed += dt;
@@ -292,24 +299,20 @@ export class MarbleSimulation {
       }
     }
 
-    // A close pack can send two marbles over the lip in one physics step.
-    let firstFinisher = null;
-    let firstCrossing = Infinity;
+    // Save the start of each motion segment, including marbles joining this step.
     for (const m of this.marbles) {
       if (m.stage === 'track') {
         this._stepTrackMarble(m, dt);
       } else if (m.stage === 'funnel') {
-        const crossing = this._stepFunnelMarble(m, dt, false);
-        if (crossing !== undefined && (crossing < firstCrossing || (crossing === firstCrossing && m.slot < firstFinisher.slot))) {
-          firstFinisher = m;
-          firstCrossing = crossing;
-        }
+        m.fromX = m.x;
+        m.fromZ = m.z;
+        this._stepFunnelMarble(m, dt);
       }
     }
-    if (firstFinisher) this._finishRace(firstFinisher);
 
-    // 3. Marble-to-marble 3D collisions
-    this._resolveMarbleCollisions();
+    // Contact corrections are a second motion. A push over the rim counts
+    // immediately, even if the next velocity points back out of the chimney.
+    if (!this._checkChimney()) this._resolveMarbleCollisions();
 
     // 4. Sync track world coords & check finish
     for (const m of this.marbles) {
@@ -325,6 +328,7 @@ export class MarbleSimulation {
         m.progress = Math.min(0.999, m.s / TRACK_LENGTH);
       } else if (m.stage === 'funnel') {
         const r = Math.hypot(m.x - FUNNEL.cx, m.z - FUNNEL.cz);
+        m.y = funnelHeightAtRadius(r) + MARBLE_RADIUS;
         const norm = 1 - Math.max(0, Math.min(1, (r - FUNNEL.holeRadius) / (FUNNEL.rimRadius - FUNNEL.holeRadius)));
         m.progress = 1.0 + norm * 0.25;
       }
@@ -626,6 +630,8 @@ export class MarbleSimulation {
       m.z = entryZ;
     }
     m.y = funnelHeightAtRadius(Math.hypot(m.x - FUNNEL.cx, m.z - FUNNEL.cz)) + MARBLE_RADIUS + m.h;
+    m.fromX = m.x;
+    m.fromZ = m.z;
 
     // Convert track velocity (vs along +X tangent, vu along +Z outward) into energetic swirl velocity!
     const speed = Math.max(8.2, Math.min(12.2, m.vs * 1.12));
@@ -636,7 +642,7 @@ export class MarbleSimulation {
     this.emit('funnel_enter', { marbleId: m.id, marbleName: m.name, x: m.x, y: m.y, z: m.z });
   }
 
-  _stepFunnelMarble(m, dt, passive) {
+  _stepFunnelMarble(m, dt) {
     m.funnelTime += dt;
     if (m.boostTimer > 0) m.boostTimer = Math.max(0, m.boostTimer - dt);
 
@@ -689,7 +695,7 @@ export class MarbleSimulation {
         if (vn < 0) {
           m.vx -= 1.78 * vn * nx;
           m.vz -= 1.78 * vn * nz;
-          if (!passive && this.simTime - m.lastBumpTime > 0.14) {
+          if (this.simTime - m.lastBumpTime > 0.14) {
             m.lastBumpTime = this.simTime;
             this.emit('bell_hit', {
               marbleId: m.id,
@@ -727,21 +733,37 @@ export class MarbleSimulation {
     // Height follows the glass snowglobe funnel surface
     m.y = funnelHeightAtRadius(newR) + MARBLE_RADIUS;
     this._applyRoll(m, m.x - prevX, m.y - prevY, m.z - prevZ);
+  }
 
-    if (!passive && newR <= FUNNEL.holeRadius) {
-      // Fraction of this step at which the radius first reached the chimney.
-      return Math.max(0, (r - FUNNEL.holeRadius) / Math.max(1e-9, r - newR));
+  _checkChimney(marbles = this.marbles) {
+    let first = null;
+    let time = Infinity;
+    for (const m of marbles) {
+      if (m.stage !== 'funnel') continue;
+      const t = chimneyCrossing(m.fromX, m.fromZ, m.x, m.z);
+      if (t < time || (first && t === time && m.slot < first.slot)) {
+        time = t;
+        first = m;
+      }
     }
+    if (!first) return false;
+    // Freeze the whole group at the same instant for the photo finish.
+    for (const m of marbles) {
+      if (m.stage !== 'funnel') continue;
+      m.x = m.fromX + (m.x - m.fromX) * time;
+      m.z = m.fromZ + (m.z - m.fromZ) * time;
+    }
+    this._finishRace(first);
+    return true;
   }
 
   _finishRace(m) {
     m.stage = 'finished';
-    m.x = FUNNEL.cx;
-    m.z = FUNNEL.cz;
-    m.y = FUNNEL.holeY + 0.35;
+    m.y = FUNNEL.holeY + MARBLE_RADIUS;
     m.finishTime = this.realElapsed;
     m.progress = 1.3;
     this.winner = m;
+    this.leaderId = m.id;
     this.phase = 'finished';
     this.timeScale = 1.0;
     this.emit('winner', {
@@ -803,10 +825,16 @@ export class MarbleSimulation {
             const nx = dx / dist;
             const nz = dz / dist;
             const overlap = (minDist - dist) * 0.5 + 0.002;
+            a.fromX = a.x;
+            a.fromZ = a.z;
+            b.fromX = b.x;
+            b.fromZ = b.z;
             a.x -= nx * overlap;
             a.z -= nz * overlap;
             b.x += nx * overlap;
             b.z += nz * overlap;
+
+            if (this._checkChimney([a, b])) return;
 
             const rvx = b.vx - a.vx;
             const rvz = b.vz - a.vz;

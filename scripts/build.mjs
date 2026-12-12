@@ -17,11 +17,15 @@ const result = await build({
   charset: 'utf8',
 });
 
-const [shell, styles, favicon, cover, license] = await Promise.all([
+const fontRoot = resolve(root, 'node_modules/@fontsource/cormorant-garamond');
+const [shell, styles, favicon, cover, guide, titleFont, fontLicense, license] = await Promise.all([
   readFile(resolve(root, 'src/shell.html'), 'utf8'),
   readFile(resolve(root, 'src/styles.css'), 'utf8'),
   readFile(resolve(root, 'src/favicon.svg'), 'utf8'),
   readFile(resolve(root, 'src/art/toy-theatre.webp')),
+  readFile(resolve(root, 'src/art/course-guide.webp')),
+  readFile(resolve(fontRoot, 'files/cormorant-garamond-latin-600-normal.woff2')),
+  readFile(resolve(fontRoot, 'LICENSE'), 'utf8'),
   readFile(resolve(root, 'node_modules/three/LICENSE'), 'utf8'),
 ]);
 
@@ -31,8 +35,10 @@ await writeFile(resolve(root, 'favicon.svg'), favicon);
 const html = shell
   .replace('COVER_ART_DATA', () => 'data:image/webp;base64,' + cover.toString('base64'))
   .replace('/* APP_STYLES */', () => styles)
+  .replace('GUIDE_ART_DATA', () => 'data:image/webp;base64,' + guide.toString('base64'))
+  .replace('TITLE_FONT_DATA', () => 'data:font/woff2;base64,' + titleFont.toString('base64'))
   .replace('/* APP_SCRIPT */', () => js)
-  .replace('<!-- THIRD_PARTY_LICENSE -->', () => `<!-- Three.js license\n${license}\n-->`);
+  .replace('<!-- THIRD_PARTY_LICENSE -->', () => `<!-- Three.js license\n${license}\n\nCormorant Garamond\n${fontLicense}\n-->`);
 
 await writeFile(resolve(root, 'index.html'), html);
 console.log(`Built index.html (${(Buffer.byteLength(html) / 1024).toFixed(0)} KB). Publish with favicon.svg and audio/ directory.`);

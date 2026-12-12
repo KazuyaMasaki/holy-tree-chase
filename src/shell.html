@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f7f4eb">
+  <meta name="theme-color" content="#061525">
   <meta name="description" content="クリスマスツリーのらせんを巡る、次回のアイスブレイク当番抽選会。">
   <title>Holy Tree Chase | 聖夜のオーナメント抽選会</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
@@ -22,17 +22,12 @@
       <symbol id="people" viewBox="0 0 24 24"><circle cx="10" cy="8" r="3"/><path d="M4 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5"/></symbol>
       <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 6v6l4 2"/></symbol>
       <symbol id="music" viewBox="0 0 24 24"><path d="M9 17V6l11-2v11M9 9l11-2"/><ellipse cx="6" cy="18" rx="3" ry="2"/><ellipse cx="17" cy="16" rx="3" ry="2"/></symbol>
-      <symbol id="star-toy" viewBox="0 0 64 64">
-        <path d="M33 4l5.8 17.6 18.5.7-14.7 11.2 4.6 17.8L32 40.9 16.8 51.3l4.6-17.8L6.7 22.3l18.5-.7z" fill="#ddb66f" stroke="#61492d" stroke-width="1.7" stroke-linejoin="round"/>
-        <path d="m33 5-1 24.7-6.8-8.1zm0 24.7 24.3-7.4-14.7 11.2zm-1 0 15.2 21.6L32 40.9zm0 0-15.2 21.6 4.6-17.8z" fill="#ad792f"/>
-        <path d="m33 7-1 22.7L8.5 23m23.5 6.7 8.9 2.6" stroke="#fff0bd" fill="none"/><path d="M10 56q21 5 42-1" fill="none" stroke="#bca679"/><g fill="#b34232"><circle cx="53" cy="12" r="2"/><circle cx="8" cy="42" r="1.5"/></g>
-      </symbol>
-      <symbol id="bell-toy" viewBox="0 0 64 64">
-        <g transform="rotate(14 32 32)"><path d="M27 18q-11 2-13 20l-4 5q19 8 38 0l-5-6q-1-18-13-19z" fill="#d8ad61" stroke="#674d28" stroke-width="1.7"/><path d="M29 20q-8 5-9 19m6-19q-8 4-9 15" fill="none" stroke="#ffedaa" stroke-width="2"/><path d="M10 43q18 6 38 0v3q-18 7-38-1z" fill="#916729" stroke="#674d28"/><path d="M24 48q3 9 9 0" fill="#8e642e"/><path d="M28 17c-13-1-15-7-12-10 4-3 11 3 13 9 2-10 9-14 11-9s-4 9-10 11l5 5-6-1-3 4-1-7z" fill="#ac3b2a" stroke="#743325" stroke-width="1.2"/></g>
-        <path d="M47 25q7 5 6 13m-4-14q9 6 8 14" fill="none" stroke="#99793f" stroke-width="1.3"/><path d="M12 55q18 4 35-1" fill="none" stroke="#bca679"/>
-      </symbol>
-      <symbol id="chimney-toy" viewBox="0 0 64 64">
-        <path d="m12 30 23-6 15 6-2 23-18 5-16-6z" fill="#b94e35" stroke="#634834" stroke-width="1.6"/><path d="m31 34 19-4-2 23-18 5z" fill="#873f2d"/><path d="m14 39 17 5 18-5m-35 8 16 5 18-5m-28-6v7m7-12v7m11 0v7" fill="none" stroke="#d5976b"/><path d="m8 26 27-6 20 6-2 7-23 6-20-6z" fill="#dfb777" stroke="#674b2e" stroke-width="1.6"/><path d="m13 26 22-4 15 4-21 5z" fill="#583b24"/><circle cx="34" cy="13" r="7" fill="#ae3c29" stroke="#743626"/><path d="M30.5 11a4 4 0 0 1 4-2" fill="none" stroke="#ffddaa" stroke-width="1.8"/><path d="m23 14-3-3m25 4 4-3" stroke="#b08b4b"/>
+      <symbol id="frost" viewBox="0 0 64 64">
+        <g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round">
+          <path id="crystal" d="M32 2v60M26 8l6 6 6-6M24 15l8 8 8-8M26 56l6-6 6 6M24 49l8-8 8 8"/>
+          <use href="#crystal" transform="rotate(60 32 32)"/><use href="#crystal" transform="rotate(-60 32 32)"/>
+          <path d="M32 21l9.5 5.5v11L32 43l-9.5-5.5v-11z"/>
+        </g>
       </symbol>
     </defs>
   </svg>
@@ -60,15 +55,15 @@
             <div id="label-layer" class="label-layer" aria-hidden="true"></div>
             <div class="box-cover">
               <img src="COVER_ART_DATA" alt="雪の村に立つ木彫りのツリー。金の星の下を、赤い玉がらせん状のレールに沿って転がる。">
-              <div class="cover-frame" aria-hidden="true"></div>
+              <div class="flurries" aria-hidden="true"></div>
               <div class="cover-type">
-                <span class="cover-genre"><i></i> CHRISTMAS MARBLE RUN</span>
+                <div class="cover-crest" aria-hidden="true"><i></i><svg><use href="#frost"/></svg><i></i></div>
                 <h1 lang="en">
-                  <span>Holy</span>
-                  <span>Tree</span>
+                  <span>Holy Tree</span>
                   <span>Chase</span>
                 </h1>
                 <p>聖夜のオーナメント抽選会</p>
+                <span id="stage-info" class="stage-info"><svg class="icon"><use href="#people"/></svg>2〜20人 <i></i><svg class="icon"><use href="#clock"/></svg>約30秒</span>
               </div>
             </div>
             <div id="zone-pill" class="zone-pill hidden"><span id="zone-code"></span><strong id="zone-title"></strong></div>
@@ -82,13 +77,13 @@
           </div>
           <div class="stage-caption">
             <span class="caption-title"><i class="indicator"></i><b id="stage-status">開演前</b></span>
-            <span id="stage-info" class="stage-info"><svg class="icon"><use href="#people"/></svg>2〜20人 <i></i><svg class="icon"><use href="#clock"/></svg>約30秒</span>
             <span id="commentary-bar" class="commentary-bar hidden" aria-live="polite"><span id="commentary-text"></span></span>
           </div>
         </section>
         <section id="setup-panel" class="paper-panel setup-panel" aria-labelledby="setup-title">
+          <div class="seal" aria-hidden="true"><svg><use href="#frost"/></svg></div>
           <div class="panel-head"><span class="kicker" lang="en">PLAYER ROSTER</span><h2 id="setup-title">参加メンバー</h2></div>
-          <p class="instructions">スプレッドシートから名前の列をコピーして、下の名簿に貼り付けてください。</p>
+          <p class="instructions">スプレッドシートから名前の列をコピーして、下の欄に貼り付けてください。</p>
           <div class="roster-heading"><label for="roster-input">抽選名簿</label><span id="roster-count" class="count">0 / 20 人</span></div>
           <textarea id="roster-input" rows="5" spellcheck="false" aria-describedby="roster-hint roster-error" placeholder="例）佐藤 花子&#10;　　鈴木 太郎&#10;　　田中 葵"></textarea>
           <div class="input-tools"><span id="roster-hint">1行に1人・タブ区切り可</span><button id="btn-clear" class="text-btn" type="button">クリア</button></div>
@@ -97,12 +92,13 @@
           <button id="btn-start" class="primary-btn" type="button" disabled><svg class="icon"><use href="#play"/></svg>ゲームスタート！</button>
         </section>
         <aside id="ranking-panel" class="paper-panel ranking-panel hidden" aria-label="リアルタイム順位">
-          <div class="panel-head"><span class="kicker" lang="en">LIVE RANKING</span><h2>レース順位</h2></div>
+          <div class="panel-head"><span class="kicker" lang="en">LIVE RANKING</span><h2 id="ranking-title">レース順位</h2></div>
           <div class="timing"><span>経過時間</span><b id="race-timer">0.0 s</b></div>
           <div class="progress-track"><div id="leader-progress"></div></div>
           <ol id="ranking-list"></ol>
         </aside>
         <section id="winner-panel" class="paper-panel winner-panel hidden" aria-live="polite">
+          <div class="seal" aria-hidden="true"><svg><use href="#frost"/></svg></div>
           <span class="kicker" lang="en">RACE WINNER</span><div class="winner-decoration" aria-hidden="true"><i></i><span id="winner-orb"></span><i></i></div>
           <h2>次回のアイスブレイク当番</h2><strong id="winner-name"></strong>
           <div id="winner-stats"></div>
@@ -111,9 +107,9 @@
       </div>
       <section class="course-guide" aria-labelledby="guide-title">
         <header><span class="kicker" lang="en">COURSE GUIDE</span><h2 id="guide-title">コース案内</h2></header>
-        <div class="guide-stop"><svg aria-hidden="true"><use href="#star-toy"/></svg><div><h3>星のゲート</h3><p>ツリーの頂上から一斉にスタート。</p></div></div>
-        <div class="guide-stop"><svg aria-hidden="true"><use href="#bell-toy"/></svg><div><h3>ベルの坂道</h3><p>中盤と終盤には、後方の玉に星の追い風！</p></div></div>
-        <div class="guide-stop"><svg aria-hidden="true"><use href="#chimney-toy"/></svg><div><h3>黄金の煙突</h3><p>最初に飛び込んだ人が、次回の当番！</p></div></div>
+        <div class="guide-stop"><i class="guide-art star" aria-hidden="true"></i><div><h3>星のゲート</h3><p>頂上から一斉にスタート！</p></div></div>
+        <div class="guide-stop"><i class="guide-art bells" aria-hidden="true"></i><div><h3>ベルの坂道</h3><p>中盤と終盤には、後方の玉に星の追い風！</p></div></div>
+        <div class="guide-stop"><i class="guide-art chimney" aria-hidden="true"></i><div><h3>黄金の煙突</h3><p>中央の金の輪に最初に入った玉が当選！</p></div></div>
       </section>
     </main>
   </div>

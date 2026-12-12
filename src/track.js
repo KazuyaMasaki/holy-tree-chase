@@ -287,7 +287,7 @@ export function buildCourseFeatures() {
     { t: 0.695, u: -1.25, halfU: 0.72, length: 2.6, impulse: 4.3, label: 'ショートカット加速' },
     { t: 0.780, u: -1.22, halfU: 0.72, length: 2.6, impulse: 4.1, label: '星屑ダッシュ' },
     { t: 0.815, u: 1.05, halfU: 0.78, length: 2.6, impulse: 3.9, label: '追い上げブースト' },
-    { t: 0.935, u: 0.0, halfU: 0.95, length: 2.8, impulse: 3.6, label: 'スノードーム突入加速' },
+    { t: 0.935, u: 0.0, halfU: 0.95, length: 2.8, impulse: 3.6, label: 'ラストスパート' },
   ];
   boostSpecs.forEach((spec, i) => {
     boosts.push({
@@ -314,5 +314,5 @@ export function getZoneInfo(progress) {
   if (progress < 0.30) return { index: 1, title: 'キャンディケイン・ピン', short: 'ZONE 1' };
   if (progress < 0.62) return { index: 2, title: 'ジングルベル＆回転リース', short: 'ZONE 2' };
   if (progress < 0.88) return { index: 3, title: 'スターブースト分岐路', short: 'ZONE 3' };
-  return { index: 4, title: 'スノードーム・ファンネル', short: 'FINAL' };
+  return { index: 4, title: '黄金の煙突', short: 'FINAL' };
 }

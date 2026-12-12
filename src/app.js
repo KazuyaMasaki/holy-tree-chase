@@ -45,6 +45,7 @@ const els = {
   btnStart: $('btn-start'),
 
   rankingPanel: $('ranking-panel'),
+  rankingTitle: $('ranking-title'),
   raceTimer: $('race-timer'),
   leaderProgress: $('leader-progress'),
   rankingList: $('ranking-list'),
@@ -76,7 +77,7 @@ let spatialView = false;
 let simAccumulator = 0;
 const rankRows = new Map();
 
-let appState = 'setup'; // 'setup' | 'running' | 'paused' | 'finished'
+let appState = 'setup'; // 'setup' | 'running' | 'paused' | 'photo' | 'finished'
 let sim = null;
 let currentNames = [];
 let lowQuality = localStorage.getItem(QUALITY_KEY) === '1';
@@ -236,6 +237,8 @@ function startRace(names) {
   simAccumulator = 0;
   rankRows.clear();
   els.rankingList.replaceChildren();
+  els.rankingTitle.textContent = 'レース順位';
+  els.slowmoBanner.textContent = 'フォトフィニッシュ';
   commentaryTimer = 0;
   lastCommentaryAt = -10;
   commentaryHoldUntil = 0;
@@ -316,7 +319,8 @@ function returnToSetup() {
   validateRosterUI();
 }
 
-function showWinnerScreen(ev) {
+function showWinnerScreen() {
+  const winner = sim.winner;
   appState = 'finished';
   els.app.className = 'app state-finished';
   els.rankingPanel.classList.add('hidden');
@@ -330,9 +334,9 @@ function showWinnerScreen(ev) {
   els.btnPause.classList.add('hidden');
   els.commentaryBar.classList.add('hidden');
 
-  els.winnerOrb.style.setProperty('--orb', ev.color);
-  els.winnerName.textContent = ev.marbleName;
-  els.winnerStats.textContent = `所要時間 ${ev.elapsed.toFixed(1)}秒  ／  首位入れ替わり ${sim.leadChanges}回`;
+  els.winnerOrb.style.setProperty('--orb', winner.color);
+  els.winnerName.textContent = winner.name;
+  els.winnerStats.textContent = `所要時間 ${winner.finishTime.toFixed(1)}秒  ／  首位入れ替わり ${sim.leadChanges}回`;
   els.winnerPanel.classList.remove('hidden');
 
   bgm.duck(0.35);
@@ -376,14 +380,24 @@ function processSimEvents() {
       showCommentary(`${ev.marbleName}さんがトップ浮上！`, true);
     } else if (ev.type === 'funnel_enter') {
       if (sim.marbles.filter((m) => m.stage === 'funnel').length === 1) {
-        showCommentary(`${ev.marbleName}さんが最終スノードームへ一番乗り！`, true);
+        showCommentary('中央の金の輪に最初に入った玉が当選！', true, 2);
       }
     } else if (ev.type === 'slowmo_start') {
       els.slowmoBanner.classList.remove('hidden');
       sound.playSlowMo();
-      showCommentary('決着目前！黄金の煙突へ吸い込まれるのは誰だ！？', true);
+      showCommentary('中央の金の輪に注目！', true, 2);
     } else if (ev.type === 'winner') {
-      showWinnerScreen(ev);
+      // Show the actual crossing and final ranking before the celebration.
+      appState = 'photo';
+      renderRankingList();
+      els.rankingTitle.textContent = 'ゴール時の順位';
+      els.stageStatus.textContent = 'ゴール';
+      els.slowmoBanner.textContent = '先着確定';
+      els.slowmoBanner.classList.remove('hidden');
+      els.btnPause.classList.add('hidden');
+      els.btnCamera.classList.add('hidden');
+      commentaryHoldUntil = 0;
+      showCommentary(`${sim.winner.name}さんが金の輪に一番乗り！`, true);
     }
   }
 }
@@ -513,7 +527,8 @@ function loop(now) {
     if (sim.phase === 'racing' && sim.realElapsed > .9) els.centerBanner.classList.add('hidden');
 
     rankUiTimer += dt;
-    if (rankUiTimer >= 0.1 && appState === 'running') {
+    const leaderChanged = rankRows.get(sim.leaderId) !== els.rankingList.firstElementChild;
+    if (appState === 'running' && (rankUiTimer >= 0.1 || leaderChanged)) {
       rankUiTimer = 0;
       renderRankingList();
     }
@@ -524,8 +539,9 @@ function loop(now) {
         els.commentaryBar.classList.add('hidden');
       }
     }
-  } else if (appState === 'finished' && sim) {
-    sim.step(dt);
+  } else if (appState === 'photo' || appState === 'finished') {
+    sim.finishAge += dt;
+    if (appState === 'photo' && sim.finishAge >= 1) showWinnerScreen();
   }
 
   if (sim && appState !== 'paused') {

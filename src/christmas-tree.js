@@ -64,9 +64,9 @@ function needleTexture() {
 // central rib, two beveled flanks and a darker underside, all in the same mesh.
 function firBranchGeometry(simple = false) {
   const positions = [], colors = [], uvs = [], indices = [];
-  const dark = new THREE.Color('#19493f');
-  const green = new THREE.Color('#468777');
-  const sage = new THREE.Color('#cbd8c6');
+  const dark = new THREE.Color('#052922');
+  const green = new THREE.Color('#147056');
+  const sage = new THREE.Color('#d6f3ff');
   const color = new THREE.Color();
   const sections = simple
     ? [[0, .045], [.44, 1], [.78, .7], [1, .018]]
@@ -87,7 +87,8 @@ function firBranchGeometry(simple = false) {
         positions.push(x + side * breadth * fullness, centerY + ridge * fullness * bevel, z);
         const faceLight = bevel > 0 ? .28 + .45 * bevel : .1;
         color.copy(dark).lerp(green, faceLight + .20 * t);
-        color.lerp(sage, (.23 + .40 * Math.max(0, bevel)) * t ** 3);
+        const frost = Math.max(0, bevel) * THREE.MathUtils.smoothstep(t, .56, .94);
+        color.lerp(sage, frost * (.55 + .43 * Math.sin(47 * start + 5 * finalX)));
         if (bevel < 0) color.multiplyScalar(.68);
         colors.push(color.r, color.g, color.b);
         uvs.push(.5 + side * .5, t);
@@ -214,9 +215,9 @@ export function buildChristmasTree(scene, flareMap) {
       const tip = new THREE.Vector3(0, .035, 1).applyMatrix4(pose.matrix);
       tips.push(tip);
       if (j % 2 === 0) lamps.push(tip);
-      else if ((j + level) % 3 !== 1) pendants.push(tip);
+      else pendants.push(tip);
     }
-    if ([1, 4, 7].includes(level)) garlandRings.push(tips);
+    if ([1, 3, 5, 7, 9].includes(level)) garlandRings.push(tips);
   });
   sprigs.castShadow = true;
   sprigs.receiveShadow = true;
@@ -235,6 +236,7 @@ export function buildChristmasTree(scene, flareMap) {
         point.y -= 4 * t * (1 - t) * sag;
         wirePositions.push(previous.x, previous.y, previous.z, point.x, point.y, point.z);
         if (step === 4) dips.push(point);
+        if (step === 2 || step === 6) lamps.push(point);
         previous = point;
       }
     });
@@ -252,12 +254,12 @@ export function buildChristmasTree(scene, flareMap) {
   group.add(wire, beads);
 
   const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6),
-    new THREE.MeshBasicMaterial({color: '#ffffff'}), lamps.length);
+    new THREE.MeshBasicMaterial({color: '#ffffff', toneMapped: false}), lamps.length);
   const bulbMeta = [];
   const glowColors = ['#ffdda0', '#fff0bf', '#f5c076'].map(c => new THREE.Color(c));
   pose.rotation.set(0, 0, 0);
   lamps.forEach((tip, i) => {
-    const size = .105 + (1 - tip.y / 30) * .07;
+    const size = (.09 + (1 - tip.y / 30) * .055) * (i % 4 === 0 ? 1.2 : .86);
     pose.position.copy(tip);
     pose.position.y -= size * .52;
     pose.scale.set(size, size * 1.17, size);
@@ -267,16 +269,21 @@ export function buildChristmasTree(scene, flareMap) {
     bulbs.setColorAt(i, baseCol);
     bulbMeta.push({ baseCol, phase: i * 2.4, hFrac: tip.y / 30 });
   });
-  group.add(bulbs);
+  const glints = new THREE.Points(new THREE.BufferGeometry().setFromPoints(lamps),
+    new THREE.PointsMaterial({
+      map: flareMap, color: '#ffc25b', size: 1.95, opacity: .83,
+      transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
+    }));
+  group.add(bulbs, glints);
 
   const enamel = new THREE.MeshPhysicalMaterial({
     metalness: .25, roughness: .26, clearcoat: .76, clearcoatRoughness: .19,
   });
   const baubles = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 14, 10), enamel, pendants.length);
   const caps = new THREE.InstancedMesh(new THREE.CylinderGeometry(.62, .91, 1, 10), bronze, pendants.length);
-  const lacquer = ['#aa2b22', '#c79649', '#ad382a', '#dbc593'].map(c => new THREE.Color(c));
+  const lacquer = ['#d10420', '#efb245', '#9c0518', '#ffdb80', '#cc0425'].map(c => new THREE.Color(c));
   pendants.forEach((tip, i) => {
-    const r = .18 + (1 - tip.y / 29) * .22;
+    const r = .22 + (1 - tip.y / 29) * .26;
     const length = r * (i % 3 === 0 ? 1.4 : 1.05);
     pose.position.copy(tip);
     pose.position.y -= r * .24;
@@ -293,7 +300,7 @@ export function buildChristmasTree(scene, flareMap) {
 
   const star = brassStar();
   const halo = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: flareMap, color: '#ffdf94', transparent: true, opacity: .24,
+    map: flareMap, color: '#ffdf94', transparent: true, opacity: .74,
     blending: THREE.AdditiveBlending, depthWrite: false,
   }));
   halo.position.copy(star.position);
