@@ -17,97 +17,95 @@ export const treeLayers = [
 ];
 const tau = Math.PI * 2;
 
-// A small tile of engraved needles follows each individual cut of the branch.
+// Fine needles share one cutout texture. Each curved shoot is drawn from
+// multiple angles by the same mesh, including when the camera looks up at it.
 function needleTexture() {
   const canvas = document.createElement('canvas');
-  canvas.width = 192;
-  canvas.height = 384;
+  canvas.width = 256;
+  canvas.height = 512;
   const ctx = canvas.getContext('2d');
-  // Leave little notches in the alpha channel at the outer ends of the needles.
-  // The solid middle still reads as one carved shoot at a distance.
-  ctx.fillStyle = '#ced6c8';
-  ctx.fillRect(45, 0, 102, 384);
-  for (let i = -4; i < 37; i++) {
-    for (const side of [-1, 1]) {
-      const y = i * 12 + 3.5 * Math.sin(i * 3.6 + side);
-      const tip = 96 + side * (85 + 10 * Math.sin(i * 1.7 + side));
-      const shoulder = 96 + side * 38;
-      ctx.beginPath();
-      ctx.moveTo(96, y + 37);
-      ctx.quadraticCurveTo(shoulder, y + 31, tip, y - 20);
-      ctx.quadraticCurveTo(shoulder, y + 16, 96, y + 22);
-      ctx.fillStyle = i % 3 ? '#edf0dc' : '#dae2d2';
-      ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(99 + side * 5, y + 29);
-      ctx.quadraticCurveTo(shoulder, y + 26, tip - side * 4, y - 17);
-      ctx.strokeStyle = i % 4 ? '#b2c2b1' : '#94a997';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(shoulder, y + 17);
-      ctx.lineTo(tip, y - 20);
-      ctx.strokeStyle = '#fcf9e9';
-      ctx.lineWidth = 2.3;
-      ctx.stroke();
+  let seed = 127;
+  const random = () => ((seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 4294967296);
+  ctx.lineCap = 'round';
+  function stroke(x, y, u, v, w, tone) {
+    ctx.strokeStyle = 'rgb(' + tone + ',' + tone + ',' + tone + ')';
+    ctx.lineWidth = w;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(u, v);
+    ctx.stroke();
+  }
+  function spray(x0, y0, dx, dy, size, count) {
+    stroke(x0, y0, x0 + dx, y0 + dy, 5 * size, 117);
+    for (let i = 0; i < count; i++) {
+      const t = random();
+      const x = x0 + dx*t, y = y0 + dy*t;
+      const s = size * (.56 + .44 * random()) * (1 - .44 * t);
+      const a = Math.atan2(dx, -dy) + (random() - .5) * 2.64;
+      stroke(x, y, x + Math.sin(a)*s*47, y - Math.cos(a)*s*47,
+        s * 4.8, Math.floor(102 + 138 * random() + 14*t));
     }
   }
-  ctx.fillStyle = '#c5c8a5';
-  ctx.fillRect(94, 0, 3, 384);
+  for (let i = 0; i < 22; i++) {
+    for (const sign of [-1,1]) {
+      const y = 582 - i * 23 + 18 * random();
+      const length = .55 + .45 * random();
+      spray(128, y, sign * (60 + 42 * random()) * length, -94 * length, 1, 104);
+    }
+  }
+  spray(128, 540, 0, -511, 1.12, 520);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
+  texture.anisotropy = 2;
   return texture;
 }
 
-// One branch, sized in normalized crown coordinates. Each side shoot has a raised
-// central rib, two beveled flanks and a darker underside, all in the same mesh.
+// The last third of the branch is almost horizontal and holds the snow.
+const branchY = t => (1 - t) ** 1.68 + .032 * t ** 8;
+
 function firBranchGeometry(simple = false) {
   const positions = [], colors = [], uvs = [], indices = [];
-  const dark = new THREE.Color('#052922');
-  const green = new THREE.Color('#147056');
-  const sage = new THREE.Color('#d6f3ff');
+  const dark = new THREE.Color('#0b291d'), green = new THREE.Color('#53764a');
   const color = new THREE.Color();
-  const sections = simple
-    ? [[0, .045], [.44, 1], [.78, .7], [1, .018]]
-    : [[0, .045], [.18, .66], [.43, 1], [.70, .84], [.89, .43], [1, .018]];
-  const edges = simple
-    ? [[-1, 0], [0, 1], [1, 0], [0, -.48]]
-    : [[-1, 0], [-.55, .54], [0, 1], [.55, .50], [1, 0], [0, -.48]];
-
-  function shoot(start, end, initialX, finalX, breadth, ridge) {
+  const rows = simple ? 2 : 4;
+  function shoot(start, end, offset, breadth, cant, droop) {
     const first = positions.length / 3;
-    for (let row = 0; row < sections.length; row++) {
-      const [t, fullness] = sections[row];
+    for (let row = 0; row <= rows; row++) {
+      const t = row / rows;
       const z = start + (end - start) * t;
-      const x = THREE.MathUtils.lerp(initialX, finalX, t * (.7 + .3 * t));
-      const centerY = (1 - z) ** 1.24 + .035 * z ** 8;
-      for (let col = 0; col < edges.length; col++) {
-        const [side, bevel] = edges[col];
-        positions.push(x + side * breadth * fullness, centerY + ridge * fullness * bevel, z);
-        const faceLight = bevel > 0 ? .28 + .45 * bevel : .1;
-        color.copy(dark).lerp(green, faceLight + .20 * t);
-        const frost = Math.max(0, bevel) * THREE.MathUtils.smoothstep(t, .56, .94);
-        color.lerp(sage, frost * (.55 + .43 * Math.sin(47 * start + 5 * finalX)));
-        if (bevel < 0) color.multiplyScalar(.68);
+      const x = offset * t ** 1.28;
+      const width = breadth * (.33 + .75 * Math.sin(Math.PI * t * .98));
+      for (const side of [-1, 0, 1]) {
+        const ridge = side ? side * cant : .056;
+        const y = branchY(z) + ridge * width - droop * t ** 3;
+        // Ease lateral growth out from the trunk so the innermost
+        // sprays cannot poke through the narrow first turn.
+        const spread = THREE.MathUtils.smoothstep(z, 0, .69);
+        positions.push((x + side * width) * spread, y, z);
+        color.copy(dark).lerp(green, (.12 + .88 * t) * (side ? .7 : 1));
         colors.push(color.r, color.g, color.b);
         uvs.push(.5 + side * .5, t);
-        if (row === 0) continue;
-        const a = first + (row - 1) * edges.length + col;
-        const b = first + (row - 1) * edges.length + (col + 1) % edges.length;
-        indices.push(a, a + edges.length, b, b, a + edges.length, b + edges.length);
+        if (row > 0 && side !== 1) {
+          const a = first + (row - 1) * 3 + side + 1;
+          indices.push(a, a+3, a+1, a+1, a+3, a+4);
+        }
       }
     }
   }
-
-  shoot(.015, 1, 0, 0, .39, .058);
-  for (const i of simple ? [0, 1.66, 3.33, 5] : [0, 1, 2, 3, 4, 5]) {
-    const start = .06 + i * .127;
-    const end = .40 + i * .106;
-    const spread = .40 + .57 * Math.sin((i + 1) * Math.PI / 8);
+  shoot(.015, .82, 0, .98, 0, .1);
+  shoot(.42, 1, 0, .47, .07, 0);
+  const pairs = simple ? 3 : 5;
+  for (let i = 0; i < pairs; i++) {
+    const t = i / (pairs - 1);
+    const spread = .49 + .37 * Math.sin(t * Math.PI);
     for (const side of [-1, 1]) {
-      const stagger = side < 0 ? .018 : 0;
-      shoot(start + stagger, end + stagger, side * .05, side * spread, .34 - i * .022, .046);
+      const stagger = side < 0 ? .036 : 0;
+      const lean = .06 + .12 * Math.cos(7*t);
+      shoot(.09 + .59*t, .49 + t*.45 + stagger, side * spread,
+        (simple ? .70 : .52) - .18 * t, side * lean, .04 + .07 * Math.cos(5*t + side));
+      if (!simple && i === 4) {
+        shoot(.32 + .32*t, .64 + .28*t, side * spread * .65, .34, -side * .16, -.07);
+      }
     }
   }
   const geometry = new THREE.BufferGeometry();
@@ -117,6 +115,41 @@ function firBranchGeometry(simple = false) {
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   return geometry;
+}
+
+// Rounded ridges taper into three uneven lobes. Shared local coordinates
+// keep each cap seated on its branch even where the spiral narrows the tree.
+function snowCapGeometry() {
+  const positions = [], colors = [], indices = [];
+  const pale = new THREE.Color('#e1e9f3'), shade = new THREE.Color('#627faa');
+  for (const side of [0, -1, 1]) {
+    const first = positions.length / 3;
+    for (let row = 0; row <= 7; row++) {
+      const t = row / 7;
+      const full = Math.sqrt(1 - (2*t - 1)**2) * (1 + .22*Math.cos(t*17 + side*3));
+      const z = (side ? .706 : .64) + (side ? .18 + side*.034 : .34) * t;
+      for (let k = 0; k < 7; k++) {
+        const a = k * tau / 7;
+        const edge = Math.cos(a) * full;
+        const x = side*t*.51 + edge * (side ? .21 : .32) + .046 * Math.sin(8*t);
+        const y = branchY(z) + .035 + Math.sin(a) * full * .056 - Math.abs(side) * .039*t
+          + .008 * Math.sin(2*k + 4*row) - .02*t**5;
+        positions.push(x, y, z);
+        const c = shade.clone().lerp(pale, .54 + Math.sin(a)*.45);
+        colors.push(c.r,c.g,c.b);
+        if (row === 0) continue;
+        const n = first + (row-1)*7;
+        const i = n+k, j = n+(k+1)%7;
+        indices.push(i,j,i+7, j,j+7,i+7);
+      }
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
 }
 
 // The crown can spread between turns; along the track the branch ends just inside
@@ -129,8 +162,8 @@ function branchReach(angle, layer, reach) {
     for (let turn = 0; turn < SPIRAL_TURNS; turn++) {
       const t = (turn + sector) / SPIRAL_TURNS;
       const track = spiralPositionAtT(t);
-      if (track.y >= layer.y - 1.8 && track.y <= layer.y + 2.6) {
-        reach = Math.min(reach, track.r - trackWidthAtT(t) / 2 - .65);
+      if (track.y >= layer.y - 2.25 && track.y <= layer.y + 1.8) {
+        reach = Math.min(reach, track.r - trackWidthAtT(t) / 2 - .4);
       }
     }
   }
@@ -140,7 +173,7 @@ function branchReach(angle, layer, reach) {
 function brassStar() {
   const positions = [], colors = [];
   const gold = ['#ffdc83', '#c28735', '#f0be62', '#ac702c'].map(c => new THREE.Color(c));
-  const middle = [0, 0, .47];
+  const middle = [0, 0, .54];
   function point(i) {
     const a = i * Math.PI / 8 + Math.PI / 2;
     const radius = i % 2 ? .77 : i % 4 ? 1.77 : 2.35;
@@ -150,25 +183,58 @@ function brassStar() {
     const a = point(i), b = point(i + 1);
     positions.push(...middle, ...a, ...b, 0, 0, -.38, ...b, ...a);
     const c = gold[i % 4];
-    for (let k = 0; k < 6; k++) colors.push(c.r, c.g, c.b);
+    const centre = c.clone().multiplyScalar(i%2 ? 2 : 3.7);
+    const edge = c.clone().multiplyScalar(i%2 ? .44 : .83);
+    for (const tone of [centre,edge,c,centre,c,edge]) colors.push(tone.r,tone.g,tone.b);
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geometry.computeVertexNormals();
   const star = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
-    vertexColors: true, metalness: .58, roughness: .28, emissive: '#694219', emissiveIntensity: .24,
+    vertexColors: true, metalness: .72, roughness: .22, emissive: '#ff9b18', emissiveIntensity: .21,
   }));
-  const hub = new THREE.Mesh(new THREE.IcosahedronGeometry(.31, 1),
-    new THREE.MeshStandardMaterial({color: '#ffe6a3', metalness: .67, roughness: .24}));
-  hub.position.z = .39;
-  hub.scale.z = .55;
-  star.add(hub);
+  // Narrow gilt edges catch the key light from all camera angles.
+  const rim = [];
+  for (let i = 0; i < 16; i++) rim.push(...point(i), ...point(i+1), ...middle, ...point(i));
+  const edge = new THREE.BufferGeometry();
+  edge.setAttribute('position', new THREE.Float32BufferAttribute(rim,3));
+  star.add(new THREE.LineSegments(edge, new THREE.LineBasicMaterial({color:'#fff1b3',toneMapped:false})));
   star.position.y = 31.54;
   return star;
 }
 
-export function buildChristmasTree(scene, flareMap) {
+// A swag follows the open band between turns rather than crossing the lane.
+function addBeadGarland(group, lamps) {
+  const path = [];
+  const arcs = 15;
+  for (let i=0; i<=arcs*32; i++) {
+    const turn = i / (arcs*32) * .96;
+    const f = spiralPositionAtT(turn);
+    const u = (i % 32) / 32;
+    const sag = (1.0 + .63 * turn) * 4*u*(1-u);
+    const r = f.r - .48 + turn * .95 + .24 * sag;
+    const y = f.y - 2.23 - sag;
+    path.push(new THREE.Vector3(r*Math.sin(f.theta), y, r*Math.cos(f.theta)));
+  }
+  const curve = new THREE.CatmullRomCurve3(path);
+  const points = curve.getSpacedPoints(Math.floor(curve.getLength() / .215));
+  const wire = new THREE.Line(new THREE.BufferGeometry().setFromPoints(points),
+    new THREE.LineBasicMaterial({color:'#b98c47'}));
+  const beads = new THREE.InstancedMesh(new THREE.SphereGeometry(.095, 5, 4),
+    new THREE.MeshStandardMaterial({metalness:.68, roughness:.24, emissive:'#ac5423', emissiveIntensity:.2}), points.length);
+  const colors = ['#f9b243','#fff3c9','#eeb769','#a31017','#fedd99'].map(c=>new THREE.Color(c));
+  const mat = new THREE.Matrix4();
+  points.forEach((point,i) => {
+    beads.setMatrixAt(i,mat.makeTranslation(point.x,point.y,point.z));
+    beads.setColorAt(i,colors[i % colors.length]);
+    if (i % 9 === 0) lamps.push(point);
+  });
+  group.add(wire,beads);
+  return beads;
+}
+
+export function buildChristmasTree(scene, flareMap, needles = needleTexture()) {
   const group = new THREE.Group();
   scene.add(group);
   const profile = [[.08, .02], [1.65, .02], [1.73, .22], [1.51, .40], [1.38, 2.5],
@@ -185,83 +251,64 @@ export function buildChristmasTree(scene, flareMap) {
   ].map(([r, y]) => new THREE.Vector2(r, y)), 24), bronze);
   group.add(ferrule);
 
-  const count = treeLayers.reduce((sum, layer) => sum + layer.count, 0);
+  const count = treeLayers.reduce((sum, layer) => sum + layer.count * 2, 0);
   const detailedBranch = firBranchGeometry();
   const lightBranch = firBranchGeometry(true);
   const sprigs = new THREE.InstancedMesh(detailedBranch, new THREE.MeshStandardMaterial({
-    map: needleTexture(), alphaTest: .44, vertexColors: true, roughness: .78, side: THREE.DoubleSide,
+    map: needles, alphaTest: .34, vertexColors: true, roughness: .95, side: THREE.DoubleSide,
   }), count);
   const pose = new THREE.Object3D();
   const shade = new THREE.Color();
-  const shadeA = new THREE.Color('#aec5b3'), shadeB = new THREE.Color('#fff5cf');
-  const lamps = [], pendants = [], garlandRings = [];
+  const snow = new THREE.InstancedMesh(snowCapGeometry(), new THREE.MeshStandardMaterial({
+    vertexColors:true, roughness:.91,
+  }), count);
+  const shadeA = new THREE.Color('#89a698'), shadeB = new THREE.Color('#fff6cf');
+  const lamps = [], pendants = [];
   let slot = 0;
+  snow.count = 0;
   treeLayers.forEach((layer, level) => {
-    const tips = [];
-    for (let j = 0; j < layer.count; j++) {
+    for (let j = 0; j < layer.count * 2; j++) {
+      // Interleave long boughs with a second tier of slightly shorter sprays.
+      const upper = j % 2;
       const offset = Math.sin(level * 3.7 + j * 5.3);
-      const angle = (j * tau / layer.count + level * 2.39996 + .033 * offset) % tau;
-      const radius = branchReach(angle, layer, layer.r * (1 + .043 * offset));
-      const rise = layer.rise * (.97 + .045 * Math.cos(j * 2.7));
-      const y = layer.y + offset * .13;
+      const angle = j * Math.PI / layer.count + level * 2.39996 + .043 * offset;
+      const y = layer.y + offset * .27 + upper * (level > 8 ? .73 : 1.26);
+      const reach = (layer.r + Math.min(layer.r * .56, 1.89)) * (1 + .065 * offset - upper * .12);
+      const radius = branchReach(angle, {y, count:layer.count}, reach);
+      const rise = layer.rise * (.97 + .073 * Math.cos(j * 2.7) - .12 * upper);
       pose.position.set(0, y, 0);
       pose.rotation.set(0, angle, 0);
-      pose.scale.set(radius * Math.sin(Math.PI / layer.count) * 1.24, rise, radius);
+      pose.scale.set(radius * Math.sin(Math.PI / layer.count) * 1.22, rise, radius);
       pose.updateMatrix();
       sprigs.setMatrixAt(slot, pose.matrix);
       shade.copy(shadeA).lerp(shadeB, .46 + .38 * Math.sin(j * 1.7 + level * 2.3));
       sprigs.setColorAt(slot++, shade);
-      // Use the same instance transform as the carved terminal shoot.
-      const tip = new THREE.Vector3(0, .035, 1).applyMatrix4(pose.matrix);
-      tips.push(tip);
-      if (j % 2 === 0) lamps.push(tip);
-      else pendants.push(tip);
+      if (radius > reach*.83 && Math.cos(j*8.2 + level*4.72) > .22) {
+        snow.setMatrixAt(snow.count++, pose.matrix);
+      }
+      const tip = new THREE.Vector3(0, branchY(1), 1).applyMatrix4(pose.matrix);
+      if ((j + level) % 4 === 1 && tip.y > 2) pendants.push(tip);
+      else lamps.push(tip);
+      if (!upper || level % 2 === 1) {
+        lamps.push(new THREE.Vector3(.58, branchY(.92), .92).applyMatrix4(pose.matrix));
+      }
     }
-    if ([1, 3, 5, 7, 9].includes(level)) garlandRings.push(tips);
   });
   sprigs.castShadow = true;
   sprigs.receiveShadow = true;
-  group.add(sprigs);
+  snow.receiveShadow = true;
+  group.add(sprigs, snow);
+  const beads = addBeadGarland(group, lamps);
 
-  // A fine swag between the actual branch tips, with one brass bead at each dip.
-  const wirePositions = [], dips = [];
-  for (const tips of garlandRings) {
-    tips.forEach((left, i) => {
-      const right = tips[(i + 1) % tips.length];
-      const sag = left.distanceTo(right) * .20;
-      let previous = left;
-      for (let step = 1; step <= 8; step++) {
-        const t = step / 8;
-        const point = left.clone().lerp(right, t);
-        point.y -= 4 * t * (1 - t) * sag;
-        wirePositions.push(previous.x, previous.y, previous.z, point.x, point.y, point.z);
-        if (step === 4) dips.push(point);
-        if (step === 2 || step === 6) lamps.push(point);
-        previous = point;
-      }
-    });
-  }
-  const wireGeometry = new THREE.BufferGeometry();
-  wireGeometry.setAttribute('position', new THREE.Float32BufferAttribute(wirePositions, 3));
-  const wire = new THREE.LineSegments(wireGeometry, new THREE.LineBasicMaterial({color: '#be975c'}));
-  const beads = new THREE.InstancedMesh(new THREE.SphereGeometry(.09, 8, 6), bronze, dips.length);
-  pose.scale.setScalar(1);
-  dips.forEach((dip, i) => {
-    pose.position.copy(dip);
-    pose.updateMatrix();
-    beads.setMatrixAt(i, pose.matrix);
-  });
-  group.add(wire, beads);
-
-  const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6),
+  const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 5, 4),
     new THREE.MeshBasicMaterial({color: '#ffffff', toneMapped: false}), lamps.length);
   const bulbMeta = [];
-  const glowColors = ['#ffdda0', '#fff0bf', '#f5c076'].map(c => new THREE.Color(c));
+  const glowColors = ['#ffe4a4', '#fff6d4', '#ffbc5e'].map(c => new THREE.Color(c));
   pose.rotation.set(0, 0, 0);
   lamps.forEach((tip, i) => {
-    const size = (.09 + (1 - tip.y / 30) * .055) * (i % 4 === 0 ? 1.2 : .86);
+    const size = (.052 + (1 - tip.y / 30) * .038) * (i % 4 === 0 ? 1.2 : .86);
     pose.position.copy(tip);
-    pose.position.y -= size * .52;
+    pose.position.y -= size * .3;
     pose.scale.set(size, size * 1.17, size);
     pose.updateMatrix();
     bulbs.setMatrixAt(i, pose.matrix);
@@ -269,22 +316,25 @@ export function buildChristmasTree(scene, flareMap) {
     bulbs.setColorAt(i, baseCol);
     bulbMeta.push({ baseCol, phase: i * 2.4, hFrac: tip.y / 30 });
   });
-  const glints = new THREE.Points(new THREE.BufferGeometry().setFromPoints(lamps),
+  // Offset the flare centres just beyond the lamps to avoid a dark
+  // silhouette where the sprite overlaps its own bulb.
+  const centres = lamps.map(p => new THREE.Vector3(p.x*1.013,p.y-.03,p.z*1.013));
+  const glints = new THREE.Points(new THREE.BufferGeometry().setFromPoints(centres),
     new THREE.PointsMaterial({
-      map: flareMap, color: '#ffc25b', size: 1.95, opacity: .83,
+      map: flareMap, color: '#ffae42', size: 2.55, opacity: .94,
       transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
     }));
   group.add(bulbs, glints);
 
   const enamel = new THREE.MeshPhysicalMaterial({
-    metalness: .25, roughness: .26, clearcoat: .76, clearcoatRoughness: .19,
+    metalness: .6, roughness: .14, clearcoat: 1, clearcoatRoughness: .1,
   });
-  const baubles = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 14, 10), enamel, pendants.length);
+  const baubles = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 12, 9), enamel, pendants.length);
   const caps = new THREE.InstancedMesh(new THREE.CylinderGeometry(.62, .91, 1, 10), bronze, pendants.length);
-  const lacquer = ['#d10420', '#efb245', '#9c0518', '#ffdb80', '#cc0425'].map(c => new THREE.Color(c));
+  const lacquer = ['#df021c', '#efb245', '#b00016', '#ffca59', '#df021c'].map(c => new THREE.Color(c));
   pendants.forEach((tip, i) => {
-    const r = .22 + (1 - tip.y / 29) * .26;
-    const length = r * (i % 3 === 0 ? 1.4 : 1.05);
+    const r = (.24 + (1 - tip.y / 29) * .27) * (1 + .18 * Math.sin(i * 7));
+    const length = r * (i % 8 === 0 ? 1.27 : 1);
     pose.position.copy(tip);
     pose.position.y -= r * .24;
     pose.scale.set(r * .39, r * .56, r * .39);
@@ -300,16 +350,24 @@ export function buildChristmasTree(scene, flareMap) {
 
   const star = brassStar();
   const halo = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: flareMap, color: '#ffdf94', transparent: true, opacity: .74,
+    map: flareMap, color: '#ffce67', transparent: true, opacity: .95,
     blending: THREE.AdditiveBlending, depthWrite: false,
   }));
   halo.position.copy(star.position);
   halo.scale.setScalar(5.1);
   group.add(star, halo);
+  // At 30 fps the flares carry the tiny highlights. Keep every light in
+  // place, but use eight faces per bulb and bead under the glow.
+  const roundBulb = bulbs.geometry, roundBead = beads.geometry;
+  const smallBulb = new THREE.OctahedronGeometry(1);
+  const smallBead = new THREE.OctahedronGeometry(.103);
   return {
     star, halo, bulbs, bulbMeta,
     setLowQuality(enabled) {
       sprigs.geometry = enabled ? lightBranch : detailedBranch;
+      bulbs.geometry = enabled ? smallBulb : roundBulb;
+      beads.geometry = enabled ? smallBead : roundBead;
+      glints.material.size = enabled ? 1.95 : 2.55;
     },
   };
 }

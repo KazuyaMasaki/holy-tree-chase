@@ -2,26 +2,40 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import alpineNight from './art/alpine-night.webp';
 import * as THREE from 'three';
 
+// Long grain runs in the direction of travel. Integer wave periods keep
+// the veneer seamless along the continuous spiral.
 export function woodLaneTexture() {
   const c = document.createElement('canvas');
-  c.width = 256; c.height = 512;
+  c.width = 512; c.height = 1024;
   const ctx = c.getContext('2d');
-  const stain = ctx.createLinearGradient(0,0,256,0);
-  for (const [p,tone] of [[0,'#a57847'],[.08,'#d2ab70'],[.38,'#e9ca92'],[.7,'#dabc86'],[1,'#aa7b46']]) stain.addColorStop(p,tone);
+  const stain = ctx.createLinearGradient(0,0,512,0);
+  for (const [p,tone] of [[0,'#90502c'],[.09,'#c88351'],[.26,'#e9ad72'],[.53,'#efb87e'],[.88,'#dc995e'],[1,'#a16134']]) {
+    stain.addColorStop(p,tone);
+  }
   ctx.fillStyle = stain;
-  ctx.fillRect(0,0,256,512);
-  for (let i = 0; i < 132; i++) {
-    ctx.strokeStyle = i % 4 ? '#67452324' : '#fff1bb55';
-    ctx.lineWidth = (i%3 + 1) * .39; ctx.beginPath();
-    for (let y = 0; y <= 512; y += 4) {
-      const x = (i * 79) % 256 + Math.sin(y * Math.PI / 256 + i * .3) * (1.2 + i%4);
-      if (y === 0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+  ctx.fillRect(0,0,512,1024);
+  for (let i = 0; i < 640; i++) {
+    ctx.strokeStyle = i % 3 ? '#82371221' : '#fff2c633';
+    ctx.lineWidth = i % 43 ? .4 + (i % 5) * .27 : 4;
+    ctx.beginPath();
+    const centre = (i * 179) % 512;
+    for (let y = 0; y <= 1024; y += 8) {
+      const t = y * Math.PI / 512;
+      const x = centre + 6*Math.sin(t+centre*.046) + 1.6*Math.cos(5*t+i*2) +
+        12*Math.sin(centre*.061)*Math.cos(t*2 + .7);
+      ctx.lineTo(x, y);
     }
     ctx.stroke();
   }
-  ctx.fillStyle='#936739'; ctx.fillRect(9,0,2,512); ctx.fillRect(245,0,2,512);
+  // Joint shadows and the bright bevel of each maple strip.
+  for (const x of [18, 112, 263, 387, 493]) {
+    ctx.fillStyle='#5d210a59'; ctx.fillRect(x,0,1.3,1024);
+    ctx.fillStyle='#fff4bb7d'; ctx.fillRect(x+1.3,0,1.5,1024);
+  }
   const tex = new THREE.CanvasTexture(c);
-  tex.wrapT = THREE.RepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
   return tex;
 }
 
@@ -61,6 +75,60 @@ export function enamelBowlTexture() {
   return texture;
 }
 
+// The opening and race surface are separate from the lacquered pedestal.
+export function chimneyStand(group, gold) {
+  const housing = new THREE.Mesh(
+    new THREE.CylinderGeometry(2.54,2.54,1.32,64,1,true),
+    new THREE.MeshStandardMaterial({color:'#a60823', roughness:.24, metalness:.46})
+  );
+  housing.position.y = .72;
+  group.add(housing);
+  const rim = [[2.54,.05],[2.75,.06],[2.75,.24],[2.62,.29],[2.51,.3],
+    [2.49,1.18],[2.65,1.19],[2.74,1.26],[2.74,1.42],[2.58,1.46]];
+  group.add(new THREE.Mesh(new THREE.LatheGeometry(rim.map(p=>new THREE.Vector2(...p)),64), gold));
+
+  const opening = new THREE.Shape();
+  opening.moveTo(-.55, 0);
+  opening.absarc(0,.4,.55,Math.PI,0,true);
+  opening.lineTo(.55,0);
+  const border = new THREE.Shape();
+  border.moveTo(-.67,0);
+  border.absarc(0,.4,.67,Math.PI,0,true);
+  border.lineTo(.67,0);
+  border.lineTo(.53,0);
+  border.absarc(0,.4,.53,0,Math.PI,false);
+  border.lineTo(-.53,0);
+  const doors = new THREE.InstancedMesh(new THREE.ShapeGeometry(opening),
+    new THREE.MeshBasicMaterial({color:'#260f18'}), 8);
+  const trim = new THREE.InstancedMesh(new THREE.ExtrudeGeometry(border,{
+    bevelThickness:.024, bevelSize:.018, bevelSegments:1, depth:.21, curveSegments:8,
+  }),gold,8);
+  const pose = new THREE.Object3D();
+  for (let i=0; i<8; i++) {
+    const angle = i * Math.PI/4;
+    pose.rotation.y = angle;
+    pose.position.set(2.56 * Math.sin(angle),.22,2.56 * Math.cos(angle));
+    pose.updateMatrix();
+    doors.setMatrixAt(i,pose.matrix);
+    pose.translateZ(-.10);
+    pose.updateMatrix();
+    trim.setMatrixAt(i,pose.matrix);
+  }
+  group.add(doors,trim);
+}
+
+const pines = [
+  [-16,11,.91],[-19,3,.78],[-16,-4,1.18],[-13,-9,.81],[-7,-14,1.10],
+  [-9,19,.78],[10,18,.84],[14,13,1.07],[-9,-11,.69],[4,-16,1.17],
+  [10,-13,.79],[17,-4,.96],[20,2,1.05],[17,12,.68],[-12,16,.64],
+  [-11,18,.54],[12,17,.48],[-16,-1,.7],[7,-15,.75],
+];
+const parcels = [
+  [-6.0,15.1,1.55],[-7.5,14.4,1.15],[-6.9,16.3,.88],[6.2,15.6,1.33],
+  [7.45,15.2,1.14],[6.9,16.75,.88],[-13.8,10.8,1.19],[-12.65,11.4,.77],
+  [12.7,9.8,1.1],[12.9,-3,1.21],[-11,-6,1.55],[-2,-11,1.48],[0,-12,.86],
+];
+
 export function toyLandscape(scene) {
   const plinth = new THREE.Group();
   plinth.position.z = 4;
@@ -78,19 +146,22 @@ export function toyLandscape(scene) {
   drifts.rotateX(-Math.PI / 2);
   const verts = drifts.attributes.position;
   const colors = [];
-  const blue = new THREE.Color('#6388b2'), white = new THREE.Color('#cce4ff');
+  const blue = new THREE.Color('#395477'), white = new THREE.Color('#b7cdea');
   const warm = new THREE.Color('#ffd899');
   const footprints = [[0,0,9,9],[0,16,5,5],[-19,6,4,4],[20,7,4,4],[-12,-12,4,4],[14,-10,4,4]];
+  for (const [x,z,size] of pines.concat(parcels)) footprints.push([x,z,2*size,1.8*size]);
   for (let i = 0; i < verts.count; i++) {
     const x = verts.getX(i), z = verts.getZ(i);
     const r = Math.hypot(x, z);
-    const roll = .48 + .22 * Math.cos(x * .72 + z * .23) + .27 * Math.sin(z * .95 - x * .37);
+    const roll = .47 + .20 * Math.cos(x * .72 + z * .23) + .23 * Math.sin(z * .95 - x * .37)
+      + .09 * Math.cos(3*x+5*z);
     const edge = THREE.MathUtils.smoothstep(r, 10, 20);
     const height = (.018 + roll * (.08 + edge * .44)) * (1 - THREE.MathUtils.smoothstep(r, 21.3, 22.6));
     verts.setY(i, .02 + height);
     const color = blue.clone().lerp(white, .2 + .52 * roll);
     const light = Math.exp(-((Math.abs(x) - 14.3) ** 2 + (z - 9.4) ** 2) / 9);
-    color.lerp(warm, light);
+    const radiance = Math.exp(-((Math.abs(x) - 5.5) ** 2 + (z - 11.3) ** 2) / 13);
+    color.lerp(warm, light + .65 * radiance);
     for (const [px, pz, w, h] of footprints) {
       const d = ((x-px)/w)**2 + ((z+plinth.position.z-pz)/h)**2;
       color.multiplyScalar(1 - .72 * Math.exp(-1.8 * d));
@@ -140,7 +211,7 @@ export function toyLandscape(scene) {
 export function alpineChalets(scene, locations) {
   const group = new THREE.Group();
   const mat = color => new THREE.MeshStandardMaterial({color,roughness:.79});
-  const plaster=mat('#cba371'), oak=mat('#654327'), tile=mat('#a6472d'), snow=mat('#ebf4ff');
+  const plaster=mat('#9a592f'), oak=mat('#4e291c'), tile=mat('#7a301e'), snow=mat('#cdddf6');
   const gold = new THREE.MeshBasicMaterial({color:'#ffdf85', toneMapped:false});
   function box(w,h,d,x,y,z,material,tilt=0) {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);
@@ -154,15 +225,28 @@ export function alpineChalets(scene, locations) {
   gable.position.set(0,2.65,-1.53);group.add(gable);
   for(const side of [-1,1]) {
     box(2.62,.25,3.65,side,3.25,0,tile,-side*.63);
-    box(2.62,.11,3.65,side,3.42,0,snow,-side*.63);
+    box(2.68,.24,3.74,side,3.5,0,snow,-side*.63);
     box(.13,2.65,.12,side*1.64,1.34,1.54,oak);
     const x=side*1.08;
     box(.73,.89,.09,x,1.64,1.56,oak);
     box(.57,.72,.06,x,1.65,1.64,gold);
     box(.055,.75,.07,x,1.65,1.69,oak);
     box(.62,.055,.07,x,1.65,1.69,oak);
+    box(.91,.11,.18,x,1.16,1.64,snow);
+    box(.08,2.66,.11,side*.52,1.33,1.55,oak);
+    for (const z of [-.71,.71]) {
+      box(.14,.98,.82,side*1.77,1.61,z,oak);
+      box(.08,.76,.64,side*1.85,1.61,z,gold);
+      box(.08,.79,.063,side*1.9,1.61,z,oak);
+      box(.08,.065,.67,side*1.9,1.61,z,oak);
+      box(.22,.1,.93,side*1.85,1.12,z,snow);
+    }
   }
   box(.78,1.78,.11,0,.9,1.57,oak);
+  box(.54,.54,.06,0,3.06,1.58,gold);
+  box(.054,.59,.07,0,3.06,1.63,oak);
+  box(.58,.054,.07,0,3.06,1.63,oak);
+  box(1.12,.21,.54,0,.2,1.81,oak);
   box(3.66,.12,.16,0,2.62,1.52,oak);
   box(.48,1.16,.54,.88,3.98,-.62,tile);
   box(.58,.15,.64,.88,4.55,-.62,snow);
@@ -193,38 +277,74 @@ export function alpineChalets(scene, locations) {
 }
 
 export function miniaturePines(scene) {
-  const layout = [
-    [-17,11,1.04],[-19,3,.76],[-16,-4,1.26],[-13,-9,.78],[-7,-14,1.10],
-    [-8,19,.64],[9,18,.76],[14,13,.96],[-11,-11,.69],[4,-16,1.17],[10,-13,.79],[17,-4,.96],[20,2,1.05],[17,12,.68],[-12,16,.64],
-  ];
-  const profile = [[.17,0],[.22,.68],[1.27,.73],[1.39,1.05],[.63,1.7],[1.23,1.50],
-    [1.26,1.76],[.53,2.4],[.99,2.22],[.99,2.43],[.37,3.09],[.71,2.96],[.68,3.19],[.025,4.35]];
-  const geometry = new THREE.LatheGeometry(profile.map(([r,y]) => new THREE.Vector2(r,y)),32);
-  const pos = geometry.attributes.position;
-  const colors = [];
-  const pine = new THREE.Color('#0d3937'), snow = new THREE.Color('#bdd7f4'), bark = new THREE.Color('#74563c');
-  for (let i=0; i<pos.count; i++) {
-    const row=i%profile.length;
-    const angle=Math.atan2(pos.getZ(i),pos.getX(i));
-    const cut = (1+Math.cos(8*angle+row*.23))*.5;
-    const radius = profile[row][0];
-    pos.setXYZ(i,pos.getX(i)*(1-cut*.045),pos.getY(i)-cut*radius*.19,pos.getZ(i)*(1-cut*.045));
-    const frost=[3,6,9,12,13].includes(row) ? .45+.38*cut : .025+.09*cut;
-    const color = row<2 ? bark : pine.clone().lerp(snow,frost);
-    colors.push(color.r,color.g,color.b);
+  // Stagger successive skirts, with a dark fringe of exposed needles below
+  // each snowy bough. The complete grove is a single draw.
+  const geometry = new THREE.BufferGeometry();
+  const vertices = [], colors = [], indices = [];
+  const needles = new THREE.Color('#103629'), frost = new THREE.Color('#e2ebfa');
+  const sides = 24;
+  for (let layer=0; layer<6; layer++) {
+    const r = 1.55 - .22*layer;
+    const y = .54 + layer*.76;
+    const profile = [[.07,-.22,0],[.99,-.1,.02],[.92,.05,.05],[.86,.1,.82],[.77,.26,1],[.02,1.42,1]];
+    profile.forEach(([radius,height,whiteness],row) => {
+      for (let k=0; k<sides; k++) {
+        const a = 2*Math.PI*k/sides + .33*layer;
+        const tilt = .5 + .32*Math.cos(7*a + layer) + .18*Math.sin(11*a + 2.8*layer);
+        const length = r * radius * (.67 + .48*tilt);
+        const i = vertices.length / 3;
+        vertices.push(length*Math.sin(a), y+height-radius*.37*tilt, length*Math.cos(a));
+        const color = needles.clone().lerp(frost,whiteness * (.26 + .73*tilt));
+        colors.push(color.r,color.g,color.b);
+        if (!row) continue;
+        const next = k+1 === sides ? i-k : i+1;
+        indices.push(i-sides,next-sides,i, next-sides,next,i);
+      }
+    });
   }
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
   geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  geometry.setIndex(indices);
   geometry.computeVertexNormals();
-  const pines = new THREE.InstancedMesh(geometry,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.82}),layout.length);
+  const grove = new THREE.InstancedMesh(geometry,new THREE.MeshStandardMaterial({
+    vertexColors:true,roughness:.89,side:THREE.DoubleSide,
+  }),pines.length);
   const pose = new THREE.Object3D();
-  layout.forEach(([x,z,size],i) => {
-    pose.position.set(x,0,z);
-    pose.scale.setScalar(size*1.25);
+  pines.forEach(([x,z,size],i) => {
+    pose.position.set(x,.1,z);
+    pose.scale.setScalar(size);
     pose.rotation.y=i*.66;
     pose.updateMatrix();
-    pines.setMatrixAt(i,pose.matrix);
+    grove.setMatrixAt(i,pose.matrix);
   });
-  pines.castShadow = true;
-  pines.receiveShadow = true;
-  scene.add(pines);
+  grove.castShadow = true;
+  grove.receiveShadow = true;
+  scene.add(grove);
+}
+
+export function wrappedGifts(scene) {
+  const box = mergeGeometries([new THREE.BoxGeometry(1,.83,1),
+    new THREE.BoxGeometry(1.05,.19,1.05).translate(0,.35,0)]);
+  const ribbon = mergeGeometries([
+    new THREE.BoxGeometry(1.07,.91,.155), new THREE.BoxGeometry(.155,.91,1.07),
+    ...[-1,1].map(d => new THREE.TorusGeometry(.12,.031,4,12)
+      .scale(1.35,.68,1).rotateZ(d*.49).translate(d*.16,.55,0)),
+  ]);
+  const paper = new THREE.InstancedMesh(box, new THREE.MeshStandardMaterial({roughness:.47}),parcels.length);
+  const satin = new THREE.InstancedMesh(ribbon,
+    new THREE.MeshStandardMaterial({metalness:.56,roughness:.25}),parcels.length);
+  const pose = new THREE.Object3D();
+  parcels.forEach(([x,z,s],i)=>{
+    pose.position.set(x,.425*s+.1,z);
+    pose.rotation.y = .85*i;
+    pose.scale.setScalar(s);
+    pose.updateMatrix();
+    paper.setMatrixAt(i,pose.matrix);
+    satin.setMatrixAt(i,pose.matrix);
+    const cream = i%3 === 1;
+    paper.setColorAt(i,new THREE.Color(cream ? '#ffedc4' : '#ae031b'));
+    satin.setColorAt(i,new THREE.Color(cream ? '#d10520' : '#ffc350'));
+  });
+  paper.castShadow = true;
+  scene.add(paper,satin);
 }

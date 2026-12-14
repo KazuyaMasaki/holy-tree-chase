@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { buildChristmasTree } from './christmas-tree.js';
-import { alpineChalets, enamelBowlTexture, miniaturePines, toyLandscape, woodLaneTexture } from './toy-model.js';
+import { buildSpiralTrack } from './spiral.js';
+import { alpineChalets, chimneyStand, enamelBowlTexture, miniaturePines, toyLandscape, wrappedGifts } from './toy-model.js';
 import {
   FUNNEL,
   MARBLE_RADIUS,
@@ -288,6 +289,10 @@ export class ChristmasStage {
     this.renderer.toneMappingExposure = .92;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // Only scenery casts into this map. Racing marbles and moving obstacles
+    // have separate contact shadows and never require a second scene pass.
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = true;
 
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.FogExp2('#173860', 0.006);
@@ -308,7 +313,6 @@ export class ChristmasStage {
     this.cyanGlowTex = createGlowTexture('rgba(230,255,255,1)', 'rgba(100,235,255,0.55)', 'rgba(50,180,255,0)');
     this.starFlareTex = createStarFlareTexture();
     this.candyTex = createCandyCaneTexture();
-    this.trackTex = woodLaneTexture();
     this.boostTex = createBoostPadTexture();
 
     this.features = buildCourseFeatures();
@@ -329,7 +333,7 @@ export class ChristmasStage {
     this._buildSnowGroundAndVillage();
     toyLandscape(this.scene);
     this.tree = buildChristmasTree(this.scene, this.starFlareTex);
-    this._buildSpiralTrack();
+    this.updateShadows = buildSpiralTrack(this.scene, this.starFlareTex, this.features);
     this._buildCourseObstacles();
     this._buildStartBowl();
     this._buildSnowglobeFunnelAndChimney();
@@ -340,46 +344,53 @@ export class ChristmasStage {
   }
 
   _buildEnvironmentMap() {
-    // Procedural holiday studio reflection map so glass ornaments & gold rails shine realistically!
+    // Bake a miniature night sky, snow bounce, and warm window reflections
+    // once. All lacquer, glass and brass share this one prefiltered map.
+    const w = 256, h = 128;
+    const data = new Float32Array(w * h * 4);
+    const warm = new THREE.Color('#ffd095');
+    const cool = new THREE.Color('#c6dfff');
+    const light = new THREE.Color();
+    function mixLight(tint, strength) {
+      light.r += tint.r * strength;
+      light.g += tint.g * strength;
+      light.b += tint.b * strength;
+    }
+    for (let j=0; j<h; j++) {
+      const v = j/h;
+      for (let i=0; i<w; i++) {
+        const a = i/w * 2 * Math.PI;
+        const horizon = .48 + .037 * Math.sin(a * 6);
+        const bounce = Math.exp(-((v-.31)**2) / .012);
+        light.setRGB(.043,.05,.083);
+        mixLight(warm, bounce * (.43 + .23 * Math.cos(5*a)));
+        // Alternating bright strips and dark gaps make curved metal read as metal.
+        const top = 1 - Math.abs(v-.74) / .085;
+        if (top > 0) {
+          mixLight(cool, top * (.67 + .48 * Math.cos(5*a)));
+          if (Math.cos(a*4) > .74) mixLight(warm, 3.4);
+        }
+        if (v > .49 && v < .69 && Math.sin(7*a) > .968) mixLight(warm, 5.2);
+        if (Math.abs(v - horizon) < .014 && Math.cos(37*a) > .6) mixLight(warm, 8);
+        light.toArray(data, (j*w+i)*4);
+        data[(j*w+i)*4+3] = 1;
+      }
+    }
+    const env = new THREE.DataTexture(data,w,h,THREE.RGBAFormat,THREE.FloatType);
+    env.mapping = THREE.EquirectangularReflectionMapping;
+    env.needsUpdate = true;
     const pmrem = new THREE.PMREMGenerator(this.renderer);
-    const envScene = new THREE.Scene();
-    envScene.background = new THREE.Color('#47534d');
-
-    const panelGeo = new THREE.PlaneGeometry(14, 14);
-    const warmMat = new THREE.MeshBasicMaterial({ color: '#ffd98a', side: THREE.DoubleSide });
-    const coolMat = new THREE.MeshBasicMaterial({ color: '#e1e9d6', side: THREE.DoubleSide });
-    const rubyMat = new THREE.MeshBasicMaterial({ color: '#ac7352', side: THREE.DoubleSide });
-
-    const top = new THREE.Mesh(panelGeo, warmMat);
-    top.position.set(0, 12, 0);
-    top.rotation.x = Math.PI / 2;
-    envScene.add(top);
-
-    const left = new THREE.Mesh(panelGeo, coolMat);
-    left.position.set(-14, 4, 4);
-    left.rotation.y = Math.PI / 2;
-    envScene.add(left);
-
-    const right = new THREE.Mesh(panelGeo, warmMat);
-    right.position.set(14, 5, 6);
-    right.rotation.y = -Math.PI / 2;
-    envScene.add(right);
-
-    const back = new THREE.Mesh(panelGeo, rubyMat);
-    back.position.set(0, 6, -14);
-    envScene.add(back);
-
-    const envRT = pmrem.fromScene(envScene, 0.04);
-    this.scene.environment = envRT.texture;
+    this.scene.environment = pmrem.fromEquirectangular(env).texture;
+    env.dispose();
     pmrem.dispose();
   }
 
   _buildLighting() {
-    const hemi = new THREE.HemisphereLight('#d3e8ff', '#905a49', .93);
+    const hemi = new THREE.HemisphereLight('#d3e8ff', '#775044', .71);
     this.scene.add(hemi);
 
     // Warm golden moonlight / key light casting soft shadows
-    this.keyLight = new THREE.DirectionalLight('#ffe0ad', 2.1);
+    this.keyLight = new THREE.DirectionalLight('#ffe1c1', 2.04);
     this.keyLight.position.set(-27, 44, 32);
     this.keyLight.castShadow = true;
     this.keyLight.shadow.mapSize.set(1024, 1024);
@@ -390,16 +401,17 @@ export class ChristmasStage {
     this.keyLight.shadow.camera.right = d;
     this.keyLight.shadow.camera.top = 34;
     this.keyLight.shadow.camera.bottom = -4;
-    this.keyLight.shadow.bias = -0.0008;
+    this.keyLight.shadow.bias = -0.00042;
+    this.keyLight.shadow.normalBias = .035;
     this.scene.add(this.keyLight);
 
     // Cool aurora rim light from behind-left to carve silhouettes crisply
-    const rimLight = new THREE.DirectionalLight('#91c8ff', 1.5);
+    const rimLight = new THREE.DirectionalLight('#93baff', 1.28);
     rimLight.position.set(-24, 24, -22);
     this.scene.add(rimLight);
 
     // Warm golden glow near the Top Star
-    this.starLight = new THREE.PointLight('#ffd466', 34, 26, 1.5);
+    this.starLight = new THREE.PointLight('#ffd466', 22, 26, 1.5);
     this.starLight.position.set(0, 31.0, 0);
     this.scene.add(this.starLight);
 
@@ -409,7 +421,7 @@ export class ChristmasStage {
     this.scene.add(this.chimneyLight);
 
     // Soft tree core warm uplight
-    const coreLight = new THREE.PointLight('#ff9e5e', 24, 28, 1.5);
+    const coreLight = new THREE.PointLight('#ff993c', 31, 28, 1.5);
     coreLight.position.set(0, 11, 6);
     this.scene.add(coreLight);
   }
@@ -484,7 +496,7 @@ export class ChristmasStage {
         depthWrite: false,
       }));
       halo.position.set(lx, 4.55, lz);
-      halo.scale.set(4.2, 4.2, 1);
+      halo.scale.set(5.4, 5.4, 1);
       const shade = new THREE.Mesh(new THREE.ConeGeometry(.49,.37,4),postMat);
       shade.position.set(lx,4.94,lz);
       this.scene.add(post,lantern,shade,halo);
@@ -492,8 +504,8 @@ export class ChristmasStage {
 
     // Cozy Nordic wooden chalets with warm glowing windows around the clearing
     const chaletCoords = [
-      { x: -19, z: 6, ry: 0.65, s: 1.15 },
-      { x: 20, z: 7, ry: -0.75, s: 1.1 },
+      { x: -19, z: 6, ry: 0.25, s: 1.22 },
+      { x: 20, z: 7, ry: -0.55, s: 1.23 },
       { x: -12, z: -12, ry: 0.35, s: 1.25 },
       { x: 14, z: -10, ry: -0.42, s: 1.2 },
     ];
@@ -507,204 +519,7 @@ export class ChristmasStage {
         transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
       })));
 
-    // Festive decorative giant gift boxes nestled under the tree base
-    const giftColors = ['#d92638', '#1d8a68', '#b99c67', '#ae5a32', '#723c32'];
-    const ribbonMat = new THREE.MeshStandardMaterial({ color: '#ffd166', metalness: 0.65, roughness: 0.25 });
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2 + 0.3;
-      // Keep the funnel zone clear
-      const px = Math.sin(a) * (7.2 + (i % 3) * 1.4);
-      const pz = Math.cos(a) * (7.2 + (i % 3) * 1.4);
-      if (pz > 8.5 && Math.abs(px) < 6.5) continue;
-
-      const size = 1.05 + (i % 3) * 0.35;
-      const boxGroup = new THREE.Group();
-      const boxMat = new THREE.MeshStandardMaterial({
-        color: giftColors[i % giftColors.length],
-        roughness: 0.38,
-        metalness: 0.12,
-      });
-      const cube = new THREE.Mesh(new THREE.BoxGeometry(size, size * 0.85, size), boxMat);
-      cube.castShadow = true;
-      cube.receiveShadow = true;
-      boxGroup.add(cube);
-
-      const rib1 = new THREE.Mesh(new THREE.BoxGeometry(size + 0.05, size * 0.88, size * 0.18), ribbonMat);
-      const rib2 = new THREE.Mesh(new THREE.BoxGeometry(size * 0.18, size * 0.88, size + 0.05), ribbonMat);
-      boxGroup.add(rib1, rib2);
-
-      boxGroup.position.set(px, size * 0.425, pz);
-      boxGroup.rotation.y = i * 0.9;
-      this.scene.add(boxGroup);
-    }
-  }
-
-  _buildSpiralTrack() {
-    const segments = 340;
-    const bedPositions = [];
-    const bedNormals = [];
-    const bedUvs = [];
-    const bedIndices = [];
-
-    const leftRailPts = [];
-    const rightRailPts = [];
-    const railLightPositions = [];
-
-    for (let i = 0; i <= segments; i++) {
-      const s = (i / segments) * TRACK_LENGTH;
-      const f = trackFrameAtS(s);
-      const hw = f.halfWidth;
-      const vCoord = s / 4.8;
-
-      // Cross-section with slightly raised outer lips (elegant shallow cradle)
-      const offsets = [-hw, -hw * 0.55, 0, hw * 0.55, hw];
-      const heights = [0.16, 0.02, 0, 0.02, 0.16];
-      const uCoords = [0, 0.22, 0.5, 0.78, 1];
-
-      for (let k = 0; k < offsets.length; k++) {
-        const u = offsets[k];
-        const h = heights[k];
-        bedPositions.push(
-          f.pos.x + f.right.x * u + f.up.x * h,
-          f.pos.y + f.right.y * u + f.up.y * h,
-          f.pos.z + f.right.z * u + f.up.z * h
-        );
-        bedNormals.push(f.up.x, f.up.y, f.up.z);
-        bedUvs.push(uCoords[k], vCoord);
-      }
-
-      const railH = 0.58;
-      leftRailPts.push(new THREE.Vector3(
-        f.pos.x - f.right.x * hw + f.up.x * railH,
-        f.pos.y - f.right.y * hw + f.up.y * railH,
-        f.pos.z - f.right.z * hw + f.up.z * railH
-      ));
-      rightRailPts.push(new THREE.Vector3(
-        f.pos.x + f.right.x * hw + f.up.x * railH,
-        f.pos.y + f.right.y * hw + f.up.y * railH,
-        f.pos.z + f.right.z * hw + f.up.z * railH
-      ));
-
-      if (i % 6 === 0) {
-        railLightPositions.push(new THREE.Vector3(
-          f.pos.x + f.right.x * (hw + 0.12) + f.up.x * (railH + 0.14),
-          f.pos.y + f.right.y * (hw + 0.12) + f.up.y * (railH + 0.14),
-          f.pos.z + f.right.z * (hw + 0.12) + f.up.z * (railH + 0.14)
-        ));
-      }
-
-      if (i < segments) {
-        const stride = offsets.length;
-        const row0 = i * stride;
-        const row1 = (i + 1) * stride;
-        for (let k = 0; k < stride - 1; k++) {
-          bedIndices.push(row0 + k, row0 + k + 1, row1 + k);
-          bedIndices.push(row0 + k + 1, row1 + k + 1, row1 + k);
-        }
-      }
-    }
-
-    const bedGeo = new THREE.BufferGeometry();
-    bedGeo.setAttribute('position', new THREE.Float32BufferAttribute(bedPositions, 3));
-    bedGeo.setAttribute('normal', new THREE.Float32BufferAttribute(bedNormals, 3));
-    bedGeo.setAttribute('uv', new THREE.Float32BufferAttribute(bedUvs, 2));
-    bedGeo.setIndex(bedIndices);
-    bedGeo.computeVertexNormals();
-
-    const bedMat = new THREE.MeshStandardMaterial({
-      map: this.trackTex,
-      roughness: .6,
-      metalness: .07,
-      side: THREE.DoubleSide,
-    });
-    const bedMesh = new THREE.Mesh(bedGeo, bedMat);
-    bedMesh.receiveShadow = true;
-    this.scene.add(bedMesh);
-
-    // Ornate brushed-gold guard rails along both sides of the spiral!
-    const goldRailMat = new THREE.MeshStandardMaterial({
-      color: '#e8ad54',
-      metalness: 0.85,
-      roughness: 0.22,
-      emissive: '#593b08',
-      emissiveIntensity: 0.28,
-    });
-
-    const leftCurve = new THREE.CatmullRomCurve3(leftRailPts);
-    const rightCurve = new THREE.CatmullRomCurve3(rightRailPts);
-    const leftTube = new THREE.Mesh(new THREE.TubeGeometry(leftCurve, 260, 0.13, 8, false), goldRailMat);
-    const rightTube = new THREE.Mesh(new THREE.TubeGeometry(rightCurve, 260, 0.13, 8, false), goldRailMat);
-    this.scene.add(leftTube, rightTube);
-
-    // Rail posts fix the brass wire to the outside of the wooden ramp.
-    const posts = new THREE.InstancedMesh(new THREE.CylinderGeometry(.058,.082,.63,8),goldRailMat,57);
-    const post = new THREE.Object3D();
-    for (let i=0;i<posts.count;i++) {
-      const s = TRACK_LENGTH * i / (posts.count - 1);
-      const f = trackFrameAtS(s), p = trackToWorld(s,f.halfWidth,.31);
-      post.position.set(p.x,p.y,p.z); post.updateMatrix(); posts.setMatrixAt(i,post.matrix);
-    }
-    this.scene.add(posts);
-
-    // Solid edge of the timber ramp along rails so marbles visibly stay inside a crystal chute
-    const createRailCurtain = (sign) => {
-      const pts = [];
-      const idx = [];
-      for (let i = 0; i <= 180; i++) {
-        const s = (i / 180) * TRACK_LENGTH;
-        const f = trackFrameAtS(s);
-        const u = sign * f.halfWidth;
-        pts.push(
-          f.pos.x + f.right.x * u + f.up.x * 0.12,
-          f.pos.y + f.right.y * u + f.up.y * 0.12,
-          f.pos.z + f.right.z * u + f.up.z * 0.12,
-          f.pos.x + f.right.x * u + f.up.x * -.21,
-          f.pos.y + f.right.y * u + f.up.y * -.21,
-          f.pos.z + f.right.z * u + f.up.z * -.21
-        );
-        if (i < 180) {
-          const b = i * 2;
-          idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
-        }
-      }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-      g.setIndex(idx);
-      g.computeVertexNormals();
-      return new THREE.Mesh(
-        g,
-        new THREE.MeshStandardMaterial({
-          color: '#ae814a',
-          roughness: .61,
-          side: THREE.DoubleSide,
-        })
-      );
-    };
-    this.scene.add(createRailCurtain(-1), createRailCurtain(1));
-
-    // Glowing fairy-light string dotted along the outer golden rail!
-    const rlGeo = new THREE.SphereGeometry(0.11, 7, 7);
-    const rlMat = new THREE.MeshBasicMaterial({ color: '#fff6dd', toneMapped:false });
-    this.railLights = new THREE.InstancedMesh(rlGeo, rlMat, railLightPositions.length);
-    const dummy = new THREE.Object3D();
-    const c1 = new THREE.Color('#ffe89e');
-    const c2 = new THREE.Color('#c3834d');
-    const c3 = new THREE.Color('#f9dfac');
-    railLightPositions.forEach((pt, idx) => {
-      dummy.position.copy(pt);
-      dummy.scale.setScalar(1);
-      dummy.updateMatrix();
-      this.railLights.setMatrixAt(idx, dummy.matrix);
-      this.railLights.setColorAt(idx, idx % 6 === 0 ? c2 : idx % 6 === 3 ? c3 : c1);
-    });
-    this.railLights.instanceColor.needsUpdate = true;
-    this.scene.add(this.railLights);
-    const glints = new THREE.Points(new THREE.BufferGeometry().setFromPoints(railLightPositions),
-      new THREE.PointsMaterial({
-        map: this.glowTex, color: '#ffbf55', size: 1.9, opacity: .67,
-        transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
-      }));
-    this.scene.add(glints);
+    wrappedGifts(this.scene);
   }
 
   _buildCourseObstacles() {
@@ -725,7 +540,6 @@ export class ChristmasStage {
       group.position.set(w.x, w.y, w.z);
       const stem = new THREE.Mesh(pinGeo, pinMat);
       stem.position.y = 0.52;
-      stem.castShadow = true;
       const cap = new THREE.Mesh(pinCapGeo, pinMat);
       cap.position.y = 1.04;
       group.add(stem, cap);
@@ -749,13 +563,16 @@ export class ChristmasStage {
 
     const bellLathePts = [
       new THREE.Vector2(0.02, 0.92),
-      new THREE.Vector2(0.20, 0.86),
-      new THREE.Vector2(0.28, 0.52),
-      new THREE.Vector2(0.36, 0.18),
-      new THREE.Vector2(0.39, 0.05),
+      new THREE.Vector2(.16,.88),
+      new THREE.Vector2(.25,.79),
+      new THREE.Vector2(.28,.64),
+      new THREE.Vector2(.29,.34),
+      new THREE.Vector2(.33,.2),
+      new THREE.Vector2(.39,.12),
+      new THREE.Vector2(.40,.07),
       new THREE.Vector2(0.31, 0.02),
     ];
-    const bellGeo = new THREE.LatheGeometry(bellLathePts, 18);
+    const bellGeo = new THREE.LatheGeometry(bellLathePts.reverse(), 20);
 
     for (const b of bells) {
       const w = trackToWorld(b.s, b.u, 0.04);
@@ -772,7 +589,6 @@ export class ChristmasStage {
         });
         const box = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.68, 0.66), gMat);
         box.position.y = 0.35;
-        box.castShadow = true;
         const r1 = new THREE.Mesh(new THREE.BoxGeometry(0.70, 0.70, 0.15), bowRedMat);
         r1.position.y = 0.35;
         const r2 = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.70, 0.70), bowRedMat);
@@ -783,7 +599,6 @@ export class ChristmasStage {
       } else {
         const bellMesh = new THREE.Mesh(bellGeo, goldBellMat.clone());
         bellMesh.position.y = 0.08;
-        bellMesh.castShadow = true;
         const clapper = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 10), goldBellMat);
         clapper.position.y = 0.1;
         const bowL = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 8), bowRedMat);
@@ -811,7 +626,6 @@ export class ChristmasStage {
         new THREE.MeshStandardMaterial({ map: this.candyTex, roughness: 0.3 })
       );
       bar.position.y = 0.34;
-      bar.castShadow = true;
       group.add(bar);
 
       // Ornate Christmas wreath emblem mounted prominently on top of the moving gate
@@ -829,11 +643,11 @@ export class ChristmasStage {
       bow.position.set(0, 1.28, 0.06);
       group.add(bow);
 
-      // Orient gate group to align X with track.right, Y with track.up, Z with track.tangent
+      // Track right × up points back toward the approaching marbles.
       const mat = new THREE.Matrix4().makeBasis(
         new THREE.Vector3(f.right.x, f.right.y, f.right.z),
         new THREE.Vector3(f.up.x, f.up.y, f.up.z),
-        new THREE.Vector3(f.tangent.x, f.tangent.y, f.tangent.z)
+        new THREE.Vector3(-f.tangent.x, -f.tangent.y, -f.tangent.z)
       );
       group.quaternion.setFromRotationMatrix(mat);
       this.scene.add(group);
@@ -902,7 +716,7 @@ export class ChristmasStage {
     const glassMat = new THREE.MeshPhysicalMaterial({
       color: '#dff4ff',
       transparent: true,
-      opacity: 0.19,
+      opacity: 0.13,
       roughness: 0.08,
       metalness: 0.05,
       side: THREE.DoubleSide,
@@ -942,18 +756,23 @@ export class ChristmasStage {
     this.startTrapdoor.position.y = -0.15;
     this.startBowlGroup.add(this.startTrapdoor);
 
-    // Ornate golden support ring connecting the Star-Gate bowl down to the spiral start
-    const chuteLip = new THREE.Mesh(
-      new THREE.CylinderGeometry(START_BOWL.radius - 0.12, START_BOWL.radius * 0.72, 0.95, 24, 1, true),
-      new THREE.MeshStandardMaterial({
-        color: '#f5c249',
-        metalness: 0.85,
-        roughness: 0.2,
-        side: THREE.DoubleSide,
+    // Match the start gate to the lacquered goal. The gold piping remains
+    // outside the falling marbles and the glass above stays clear.
+    const lip = new THREE.Mesh(
+      new THREE.LatheGeometry([
+        [1.29,-1.02], [1.33,-.88], [1.68,-.39], [1.75,-.18]
+      ].map(p => new THREE.Vector2(...p)), 48),
+      new THREE.MeshPhysicalMaterial({
+        color:'#a30820', metalness:.36, roughness:.22, clearcoat:.8, side:THREE.DoubleSide,
       })
     );
-    chuteLip.position.y = -0.62;
-    this.startBowlGroup.add(chuteLip);
+    this.startBowlGroup.add(lip);
+    for (const [r,y] of [[1.73,-.17],[1.69,-.37],[1.31,-.98]]) {
+      const trim = new THREE.Mesh(new THREE.TorusGeometry(r, .046, 7, 48), goldMat);
+      trim.position.y = y;
+      trim.rotation.x = Math.PI / 2;
+      this.startBowlGroup.add(trim);
+    }
 
     this.scene.add(this.startBowlGroup);
   }
@@ -1070,13 +889,7 @@ export class ChristmasStage {
     this.victoryStars.position.set(0, 7, 0);
     group.add(this.victoryGlow, this.victoryStars);
 
-    // Support plinth under the snowglobe funnel
-    const basePlinth = new THREE.Mesh(
-      new THREE.CylinderGeometry(2.34,2.65,.34,48),
-      new THREE.MeshStandardMaterial({ color: '#845231', metalness: 0.45, roughness: 0.4 })
-    );
-    basePlinth.position.y = 0.17;
-    group.add(basePlinth);
+    chimneyStand(group, goldMat);
 
     this.scene.add(group);
   }
@@ -1225,16 +1038,15 @@ export class ChristmasStage {
       const tex = createOrnamentTexture(m.color, m.accent, m.pattern);
       const sphereMat = new THREE.MeshPhysicalMaterial({
         map: tex,
-        roughness: 0.16,
-        metalness: 0.28,
+        roughness: 0.14,
+        metalness: 0.37,
         clearcoat: 1.0,
         clearcoatRoughness: 0.08,
         emissive: new THREE.Color(m.color),
-        emissiveIntensity: 0.16,
+        emissiveIntensity: 0.11,
       });
 
       const ball = new THREE.Mesh(sphereGeo, sphereMat);
-      ball.castShadow = true;
       group.add(ball);
 
       // Miniature ornament crown cap sitting on top of the glass sphere
@@ -1398,6 +1210,7 @@ export class ChristmasStage {
   setLowQuality(enabled) {
     this.lowQuality = Boolean(enabled);
     this.renderer.shadowMap.enabled = !this.lowQuality;
+    this.renderer.shadowMap.needsUpdate = !this.lowQuality;
     this.tree.setLowQuality(this.lowQuality);
     this.snowPoints.geometry.setDrawRange(0, this.lowQuality ? 80 : this.snowCountMax);
     this.resize();
@@ -1423,7 +1236,7 @@ export class ChristmasStage {
 
     // 1. Animate Top Star, Boost Pads, and Tree Fairy Lights
     this.tree.star.rotation.y = Math.atan2(this.camera.position.x, this.camera.position.z) + .15 * Math.sin(this.clockTime * .5);
-    const starPulse = 7.5 + Math.sin(this.clockTime * 2.2) * .3;
+    const starPulse = 8.6 + Math.sin(this.clockTime * 2.2) * .3;
     this.tree.halo.scale.set(starPulse, starPulse, 1);
 
     for (const mat of this.boostMaterials) {
@@ -1495,6 +1308,7 @@ export class ChristmasStage {
 
     // 4. Update Marbles & Boost Trails
     if (sim) {
+      this.updateShadows(sim);
       for (const m of sim.marbles) {
         const entry = this.marbleMeshes.get(m.id);
         if (!entry) continue;
@@ -1652,9 +1466,9 @@ export class ChristmasStage {
       lerpRate = 2.5;
     } else if (sim.phase === 'countdown') {
       // Dramatic close-up on the crystalline Star-Gate & Top Star!
-      const a = Math.sin(this.clockTime * 0.65) * 0.32;
+      const a = Math.sin(this.clockTime * 0.65) * 0.27;
       desiredPos.set(Math.sin(a) * 11.4, 32.1, START_BOWL.cz + Math.cos(a) * 11.4);
-      desiredTarget.set(START_BOWL.cx, START_BOWL.cy + .98, START_BOWL.cz);
+      desiredTarget.set(START_BOWL.cx, START_BOWL.cy + 1.13, START_BOWL.cz);
       lerpRate = 4.5;
     } else if ((sim.phase === 'finished' && sim.finishAge < 1) ||
                (sim.phase === 'racing' && sim.slowMoActive)) {
@@ -1674,8 +1488,8 @@ export class ChristmasStage {
       lerpRate = 3.4;
     } else if (this.cameraMode === 'overview') {
       // Grand wide shot showing the ENTIRE Christmas Tree from Top Star down to Snowglobe Funnel
-      desiredPos.set(-19, 21, 55);
-      desiredTarget.set(0, 13.9, 3.5);
+      desiredPos.set(-14, 17.7, 52.8);
+      desiredTarget.set(0, 14.1, 3.5);
       lerpRate = 3.2;
     } else {
       // Smart Auto-Follow tracking the leading marble & chasing pack!
